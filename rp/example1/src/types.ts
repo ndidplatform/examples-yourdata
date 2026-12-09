@@ -285,9 +285,10 @@ export interface CompleteConsentCreateBody {
   pre_consent_request_id: string;
   /**
    * Full account item objects the user selected from the pre-consent masked list.
-   * Per spec (YourData_Schema_Common), the RP sends back the complete objects
-   * (namespace, identifier, visible_identifier, identifier_extension) received
-   * from pre-consent. Empty array or omitted = consent to all accounts.
+   * Per spec (YourData_Schema_Common v1.0.2), the RP sends back the complete
+   * objects (namespace, identifier, visible_identifier, identifier_extension)
+   * received from pre-consent, as request_params.sub_identity_list.
+   * Empty array or omitted = consent to all accounts.
    */
   selected_accounts?: YourDataAccountItem[];
   request_timeout?: number;
@@ -295,7 +296,11 @@ export interface CompleteConsentCreateBody {
 
 export interface DataRequestCreateBody {
   service_id: string;
-  as_node_id: string;
+  /**
+   * Fallback only — the request is sent to the as_node_id inside the
+   * resolved consent_token.
+   */
+  as_node_id?: string;
   namespace: string;
   identifier: string;
   /** The RP resolves the consent_token itself from this accountId. */

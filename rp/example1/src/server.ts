@@ -110,12 +110,12 @@ const consentTokenStore = new Map<string, ConsentTokenEntry[]>();
 
 const completeConsentCandidatesStore = new Map<string, YourDataAccountItem[]>();
 
-function resolveConsentToken(accountId: string, serviceId?: string): string | undefined {
+function resolveConsentToken(accountId: string, serviceId?: string): ConsentTokenEntry | undefined {
   const entries = consentTokenStore.get(accountId) ?? [];
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
     if (!e.serviceIds || (serviceId !== undefined && e.serviceIds.includes(serviceId))) {
-      return e.token;
+      return e;
     }
   }
   return undefined;
@@ -299,27 +299,27 @@ app.post('/complete-consent/create', async (req: Request, res: Response) => {
     return;
   }
 
-  const service_version = resolveServiceVersion(
-    decodeTokenPayload(authorization),
-    '900.complete_consent_001',
-  );
+  const asTokenPayload = decodeTokenPayload(authorization);
+  const service_version = resolveServiceVersion(asTokenPayload, '900.complete_consent_001');
+  const targetAsNodeId = asTokenPayload?.as_node_id ?? as_node_id;
 
   try {
     const result = await API.createYourDataRequest({
       service_id: '900.complete_consent_001',
       ...(service_version ? { service_version } : {}),
-      as_node_id,
+      as_node_id: targetAsNodeId,
       reference_id: referenceId,
       callback_url: `http://${config.ndidApiCallbackIp}:${config.ndidApiCallbackPort}/yourdata/rp/request_status_update`,
       namespace,
       identifier,
-      // Per spec (YourData_Schema_Common /YourData/service/complete_consent),
-      // request_params is a JSON-stringified array of the full selected account item
-      // objects (namespace, identifier, visible_identifier, identifier_extension)
-      // returned from pre-consent. Empty array [] = consent to all accounts.
-      request_params: JSON.stringify(
-        selected_accounts && selected_accounts.length > 0 ? selected_accounts : [],
-      ),
+      // Per spec (YourData_Schema_Common v1.0.2 /YourData/service/complete_consent),
+      // request_params is a JSON-stringified object whose sub_identity_list holds
+      // the full selected account item objects (namespace, identifier,
+      // visible_identifier, identifier_extension) returned from pre-consent.
+      // Empty sub_identity_list [] = consent to all accounts.
+      request_params: JSON.stringify({
+        sub_identity_list: selected_accounts && selected_accounts.length > 0 ? selected_accounts : [],
+      }),
       authorization,
       request_timeout: request_timeout ?? 900, // 15 minutes
     });
@@ -412,7 +412,8 @@ app.post('/data-request/create', async (req: Request, res: Response) => {
   // Resolve the consent_token server-side from accountId + service_id — an
   // account can have more than one token when the AS split a one_time
   // consent per service_id, so service_id disambiguates which one to use.
-  const authorization = resolveConsentToken(account_id, service_id);
+  const tokenEntry = resolveConsentToken(account_id, service_id);
+  const authorization = tokenEntry?.token;
   if (!authorization) {
     res.status(400).json({
       error: { message: `No consent token found for account "${account_id}" and service "${service_id}". Complete consent for this account/service first.` },
@@ -421,12 +422,19 @@ app.post('/data-request/create', async (req: Request, res: Response) => {
   }
 
   const service_version = resolveServiceVersion(decodeTokenPayload(authorization), service_id);
+  const targetAsNodeId = tokenEntry.asNodeId ?? as_node_id;
+  if (!targetAsNodeId) {
+    res.status(400).json({
+      error: { message: `Consent token for account "${account_id}" has no as_node_id and none was supplied.` },
+    });
+    return;
+  }
 
   try {
     const result = await API.createYourDataRequest({
       service_id,
       ...(service_version ? { service_version } : {}),
-      as_node_id,
+      as_node_id: targetAsNodeId,
       reference_id: referenceId,
       callback_url: `http://${config.ndidApiCallbackIp}:${config.ndidApiCallbackPort}/yourdata/rp/request_status_update`,
       namespace,

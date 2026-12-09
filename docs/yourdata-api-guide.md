@@ -1,6 +1,6 @@
 # YourData API — Developer Guide
 
-NDID Platform · Centralized Data Exchange Mechanism · v1.4.3  
+NDID Platform · Centralized Data Exchange Mechanism · v1.4.5  
 Audience: **DC / RP (Data Consumer)** developers
 
 ---
@@ -175,7 +175,7 @@ POST /v7/yourdata/as/service/{service_id}
 
 ## 4. Dataset APIs & Permissions
 
-Each `service_id` is selected as its own checkbox/flag — **`service_id` selection is a separate concern from `service_extension`, never conflated into one control** (per regulator review feedback, 2026-07-21). This is verified against the real `YourData_Schema_*` OpenAPI specs (SwaggerHub, `NDID/YourData_Schema_{Deposit,EMoney,CardPayment,Loan}` v1.0.1, updated 27 Aug 2026).
+Each `service_id` is selected as its own checkbox/flag — **`service_id` selection is a separate concern from `service_extension`, never conflated into one control** (per regulator review feedback, 2026-07-21). This is verified against the real `YourData_Schema_*` OpenAPI specs (SwaggerHub, `NDID/YourData_Schema_{Deposit,EMoney,CardPayment,Loan}` v1.0.1, updated 27 Aug 2026; Deposit re-verified after its 10 Nov 2026 in-place update).
 
 > **`service_extension` is no longer how Basic/Detail (or lookback period) is selected.** As of the v1.0.1 schemas, Transactions and Statement are no longer one `service_id` gated by a `service_extension` flag — each combination of tier (Basic/Detail) × lookback period (6 or 12 months) is its own distinct `service_id`, e.g. `900.deposit_transactions_basic_001` (Basic, 6mo) / `_002` (Basic, 12mo) / `900.deposit_transactions_detail_001` (Detail, 6mo) / `_002` (Detail, 12mo), and the same `_basic_001/_002` / `_detail_001/_002` pattern for Statement. This applies to Deposit, Card Payment, and e-Money's Transactions, and to Deposit/e-Money's Statement (Card Payment/Loan Statement and every dataset's Account/Balance/Outstanding Balance/Scheduled Payment still have exactly **one** response shape — no split, no `service_extension`, `service_id` selection alone is enough). `service_extension` itself is no longer used anywhere in Step 2/4's dataset request_params — RP-side permission selection is purely by `service_id` now.
 
@@ -292,7 +292,7 @@ All codes are type `as`. Registered in the YourData domain via `GetDomainErrorCo
 
 | Field | `as_token` (Pre-Consent) | `consent_token` (Complete-Consent) |
 |---|---|---|
-| `requester_node_id` | RP's node ID | Same |
+| `requester_node_id` | RP's node ID | Same by default. If the RP set `requester_node_id` in the complete-consent `request_params` (§9.1) and that node is in the same organization (same `industry_code` + `company_code` in `node_name`, §9.2), use **that** node ID instead |
 | `as_node_id` | This AS's own node ID | Same |
 | `namespace` / `identifier` | `citizen_id` / citizen ID | Same |
 | `token_objective` | *(omitted — carried instead inside the embedded intent, see below)* | The RP-supplied objective string (§8.1), reconstructed from the as_token's embedded intent |
@@ -428,7 +428,7 @@ POST /v7/rp/requests/citizen_id/{identifier}
 
 > `namespace`/`identifier` are **URL path params** (`/v7/rp/requests/citizen_id/{identifier}`), not body fields. `bypass_identity_check` is required when `mode` is `2` or `3` — `false` means the platform verifies each IdP in `idp_id_list` actually has this identity onboarded at the required IAL before routing to it.  
 > **This use case only uses `mode: 2`** — carried through unchanged from identity registration (§7.1) through every step of the flow (pre-consent, complete-consent, data request, revoke). It's echoed in the IDP callback (§8.2), the AS callback (§8.4), and every status callback — always the same value the RP originally sent here.  
-> **`request_params`** is a JSON-stringified object. To NDID's platform it's an opaque string (`request_params: { type: 'string' }` on this on-chain endpoint's route schema — no `minLength`, so an empty string technically passes; the separate off-chain `/v7/yourdata/rp/requests` endpoint used in §9.1/§10.1 *does* enforce `minLength: 1`) — the platform never parses it, only the AS does. Every dataset carries `usage_type` + `data_service_list`, plus a dataset-specific set of fields defined by NDID's [YourData_Schema_Common](https://app.swaggerhub.com/apis/NDID/YourData_Schema_Common/1.0.1) reference schema:
+> **`request_params`** is a JSON-stringified object. To NDID's platform it's an opaque string (`request_params: { type: 'string' }` on this on-chain endpoint's route schema — no `minLength`, so an empty string technically passes; the separate off-chain `/v7/yourdata/rp/requests` endpoint used in §9.1/§10.1 *does* enforce `minLength: 1`) — the platform never parses it, only the AS does. Every dataset carries `usage_type` + `data_service_list`, plus a dataset-specific set of fields defined by NDID's [YourData_Schema_Common](https://app.swaggerhub.com/apis/NDID/YourData_Schema_Common/1.0.2) reference schema:
 > - **All datasets**: `token_objective` (free-text purpose of the consent, e.g. loan application assessment). The AS carries it into the as_token's embedded intent (§8.5) and sets it as `token_objective` on every consent_token (§9.3)
 > - **Deposit**: `language` (`TH`/`EN`, mandatory) + `accountSubType` (mandatory — the spec ships only an example value, `SAVINGS`, with no formal enum; in practice AS's also accept `CURRENT`, `TERM`, and `ALL` for every subtype) + `auxiliaryReferenceId` (optional, 1–50 chars, echoed back by the AS if provided)
 > - **Card Payment / e-Money** (shown above for Card Payment): `language` (mandatory) + `auxiliaryReferenceId` (optional) — no `accountSubType`
@@ -577,7 +577,7 @@ POST /v7/as/data/req-pre-xxxx/900.pre_consent_deposit_001
 > - **Card Payment**: `issuerName`, `cardStatus`, `isPrimary`, `cardType`
 > - **Loan**: `accountName`, `institutionCode`, `institutionName`, `loanTypeCode`, `loanTypePersonalRegCode`
 >
-> per NDID's [YourData_Schema_Common](https://app.swaggerhub.com/apis/NDID/YourData_Schema_Common/1.0.1) reference schema.
+> per NDID's [YourData_Schema_Common](https://app.swaggerhub.com/apis/NDID/YourData_Schema_Common/1.0.2) reference schema.
 
 ### 8.7 RP: Status Callback (completed)
 
@@ -679,15 +679,61 @@ POST /v7/yourdata/rp/requests
   "callback_url": "http://rp-cb:6001/yourdata/rp/request_status_update",
   "namespace": "citizen_id",
   "identifier": "1234567890123",
-  "request_params": "[{\"namespace\":\"account_id\",\"identifier\":\"alpha-dep-a1b2c3d4\",\"visible_identifier\":\"******1234\",\"identifier_extension\":\"{\\\"accountSubType\\\":\\\"CURRENT\\\",\\\"institutionName\\\":\\\"Alpha Bank\\\",\\\"accountStatus\\\":\\\"ACTIVE\\\",\\\"accountName\\\":\\\"John Doe\\\"}\"}]",
+  "request_params": "{\"sub_identity_list\":[{\"namespace\":\"account_id\",\"identifier\":\"alpha-dep-a1b2c3d4\",\"visible_identifier\":\"******1234\",\"identifier_extension\":\"{\\\"accountSubType\\\":\\\"CURRENT\\\",\\\"institutionName\\\":\\\"Alpha Bank\\\",\\\"accountStatus\\\":\\\"ACTIVE\\\",\\\"accountName\\\":\\\"John Doe\\\"}\"}],\"requester_node_id\":\"rp1\"}",
   "authorization": "<as_token for (Deposit x as1)>",
   "request_timeout": 900
 }
 ```
 
-> `request_params` = JSON-stringified array of **selected account objects** (exact objects from pre-consent `sub_identity_list`). Empty array `[]` = consent to all accounts.
+> `request_params` = JSON-stringified **object** (changed in [YourData_Schema_Common](https://app.swaggerhub.com/apis/NDID/YourData_Schema_Common/1.0.2) v1.0.2 — it used to be a bare array):
 >
-> **Max 5 accounts per dataset.** If the RP selects more than 5 accounts for a single (dataset × AS) complete-consent call, the AS responds with error `40400` (Invalid data) — same error family as an empty/malformed selection. This is a per-call limit: a user consenting to, say, 8 Deposit accounts across `as1`/`as2` needs multiple complete-consent calls (still one per pre-consent token / (dataset × AS) pair as noted above), each selecting 5 or fewer.
+> | Field | Required | Description |
+> |---|---|---|
+> | `sub_identity_list` | **Yes** | Array of **selected account objects**, copied exactly from the pre-consent `sub_identity_list`. |
+> | `requester_node_id` | No | Another RP node ID that should receive the consent tokens. The node in your organization that will make the request data calls (§10). The example above sets it to the calling node itself (`rp1`). For another node, see the example below. If it is left out, the tokens are issued to the node making this call. |
+>
+> **Breaking change from v1.0.1:** `request_params` used to be the bare array `"[{...}]"`. It is now `"{\"sub_identity_list\":[{...}]}"`. An AS that follows v1.0.2 will reject the old shape.
+>
+> **Requesting tokens for a different node** (e.g. `rp1` runs consent, `rp1-data` in the same organization fetches the data):
+> - The AS creates every consent_token with `requester_node_id: "rp1-data"` (§9.3). This happens only if `rp1-data` belongs to the same organization as the caller (`rp1`). The AS decides this from both nodes' `node_name`: `industry_code` **and** `company_code` must match. See §9.2 for how the check works.
+> - The spec doesn't say what happens if the node isn't in the same organization. Check with each AS whether it rejects the call or ignores the field.
+> - The tokens are still returned to the **calling** node (`rp1`) through §9.5's `request_data`. `rp1` must hand them to `rp1-data` on your side.
+> - The request data call (§10.1) **must** be sent from `rp1-data`. The platform rejects a request whose caller doesn't match the token's embedded `requester_node_id` (§10.2 check 7).
+
+**Example — complete-consent with `requester_node_id`** (sent by `rp1`; tokens should go to `rp1-data`):
+```json
+{
+  "service_id": "900.complete_consent_001",
+  "service_version": "v1",
+  "as_node_id": "as1",
+  "reference_id": "cc-deposit-as1-1750000000001",
+  "callback_url": "http://rp-cb:6001/yourdata/rp/request_status_update",
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "request_params": "{\"sub_identity_list\":[{\"namespace\":\"account_id\",\"identifier\":\"alpha-dep-a1b2c3d4\",\"visible_identifier\":\"******1234\",\"identifier_extension\":\"{\\\"accountSubType\\\":\\\"CURRENT\\\",\\\"institutionName\\\":\\\"Alpha Bank\\\",\\\"accountStatus\\\":\\\"ACTIVE\\\",\\\"accountName\\\":\\\"John Doe\\\"}\"}],\"requester_node_id\":\"rp1-data\"}",
+  "authorization": "<as_token for (Deposit x as1)>",
+  "request_timeout": 900
+}
+```
+
+`request_params` before stringifying, for readability:
+```json
+{
+  "sub_identity_list": [
+    {
+      "namespace": "account_id",
+      "identifier": "alpha-dep-a1b2c3d4",
+      "visible_identifier": "******1234",
+      "identifier_extension": "{\"accountSubType\":\"CURRENT\",\"institutionName\":\"Alpha Bank\",\"accountStatus\":\"ACTIVE\",\"accountName\":\"John Doe\"}"
+    }
+  ],
+  "requester_node_id": "rp1-data"
+}
+```
+
+The matching token the AS creates is in §9.3 (Example A), and the matching request data call is in §10.1 (Example A).
+
+> **Max 5 accounts per dataset.** If the RP selects more than 5 accounts for a single (dataset × AS) complete-consent call, the AS responds with error `40400` (Invalid data). This is a per-call limit: a user consenting to, say, 8 Deposit accounts across `as1`/`as2` needs multiple complete-consent calls (still one per pre-consent token / (dataset × AS) pair as noted above), each selecting 5 or fewer.
 
 > `authorization` = the `as_token` from the pre-consent callback for this (dataset × AS). Never sent by the client — RP resolves it from `(pre_consent_request_id, dataset, as_node_id)`.
 
@@ -704,16 +750,72 @@ Callback → `POST /yourdata/as/request/900.complete_consent_001`:
   "requester_node_id": "rp1",
   "namespace": "citizen_id",
   "identifier": "1234567890123",
-  "request_params": "[{\"namespace\":\"account_id\",\"identifier\":\"alpha-dep-a1b2c3d4\",...}]",
+  "request_params": "{\"sub_identity_list\":[{\"namespace\":\"account_id\",\"identifier\":\"alpha-dep-a1b2c3d4\",...}],\"requester_node_id\":\"rp1\"}",
   "authorization": "<as_token JWT>",
   "request_time": 1750000000000,
   "request_timeout": 900
 }
 ```
 
+> **Parse `request_params` as an object** (v1.0.2): take the selected accounts from `sub_identity_list`. If `requester_node_id` is present, check that node belongs to the same organization as the callback's `requester_node_id` before issuing tokens to it (§9.1, §9.3). The check is described below.
+>
 > The field is **`node_id`** (this AS's own node ID), not `as_node_id` — `as_node_id` is only used in the `yourdata.request_status` callback sent to the RP (§9.5), which needs to name *which* AS the status is about.
 >
 > **The same platform-side validation gate as §10.2 runs before this callback fires too** — it's the literal same handler function, triggered by the same message type, for both `900.complete_consent_001` (here) and every real dataset request (§10.1). That means: this AS must have `900.complete_consent_001` itself registered as a service (§3), the request must not be timed out, the `as_token`'s signature must verify, the requester node must be valid, the namespace must be supported, and the token's `usage_type` must map to a `supported_authorization` entry — see §10.2's numbered checklist for the full 7-step gate and its failure modes (auto-error codes vs. silent drop vs. hard rejection). Nothing below in §9.3 runs unless all of that already passed.
+
+#### Same-organization check for `request_params.requester_node_id`
+
+Skip this check when either:
+- `request_params.requester_node_id` is missing, or
+- it equals the caller (the callback's `requester_node_id`, e.g. `rp1`). A node always matches itself, and the platform has already validated the caller.
+
+In both cases, issue the tokens to the caller. Run the check only when the requested node is different from the caller (e.g. `rp1-data`).
+
+Otherwise, look up **both** nodes with the node-info API:
+
+```
+GET /v7/utility/nodes/rp1    ← the caller (callback's requester_node_id)
+GET /v7/utility/nodes/rp1-data    ← the node named in request_params.requester_node_id
+```
+
+Each response carries `node_name`. It is a **JSON-encoded string**, so parse it a second time to read its fields:
+
+```json
+{
+  "node_name": "{\"industry_code\":\"001\",\"company_code\":\"002\",\"marketing_name_th\":\"ธนาคารกรุงเทพ\",\"marketing_name_en\":\"Bangkok Bank\",\"proxy_or_subsidiary_name_th\":\"\",\"proxy_or_subsidiary_name_en\":\"\",\"role\":\"RP\",\"running\":\"1\"}",
+  "role": "RP",
+  "active": true,
+  ...
+}
+```
+
+The two nodes are the same organization only if **both** of these match:
+
+| `node_name` field | Caller (`rp1`) | Target (`rp1-data`) |
+|---|---|---|
+| `industry_code` | `"001"` | must be `"001"` |
+| `company_code` | `"002"` | must be `"002"` |
+
+The other `node_name` fields (`marketing_name_*`, `proxy_or_subsidiary_name_*`, `role`, `running`) are **not** part of the check.
+
+```
+caller = callback.requester_node_id
+target = request_params.requester_node_id
+
+if target is missing or target == caller:
+    token requester_node_id = caller          # skip the lookup
+else:
+    callerName = JSON.parse(GET /v7/utility/nodes/{caller}.node_name)
+    targetName = JSON.parse(GET /v7/utility/nodes/{target}.node_name)
+
+    if callerName.industry_code == targetName.industry_code
+       and callerName.company_code == targetName.company_code:
+        token requester_node_id = target
+    else:
+        not the same organization (behavior not defined by the spec)
+```
+
+> **Recommended:** compare the codes as **strings**, exactly as stored (`"001"` ≠ `"1"`). Treat a 404 from the node-info API, a `node_name` that isn't valid JSON, or a missing/empty `industry_code` or `company_code` as **not** the same organization. Never fall back to comparing `marketing_name_*`.
 
 ### 9.3 AS: Create Consent Tokens
 
@@ -760,6 +862,8 @@ Token create body (token 1/2, `one_time`):
 ```
 
 > **Both `identifier` and `visible_identifier` in `sub_identity_list` become the real account number** — not the opaque pre-consent identifier, and not the masked display string either. Masking only matters pre-consent, before the user has confirmed a specific account (§8.6/§8.8); once the AS is creating the actual consent_token for a confirmed account, there's nothing left to mask, so both fields carry the same real value. This unmasking only applies to **Deposit and Loan**; Card Payment keeps the same opaque/masked value for `identifier` and the same masked `visible_identifier` (PCI-DSS) — neither field changes — and e-Money's `identifier` was already the AS's internal ID from pre-consent onward with `visible_identifier` staying masked (see Key Design Principles above).  
+> `requester_node_id` = the calling RP node (`rp1` here) by default. If the RP sent `request_params.requester_node_id` (§9.1) and it passed the same-organization check (§9.2: same `industry_code` + `company_code`), put that node ID here instead (e.g. `"rp1-data"`). Only that node can then use the token to request data (§10).  
+> `as_node_id` = the AS node that will **receive the request data calls** (§10). This is usually this node (`as1`). If your organization serves data requests from a different AS node, put that node's ID here instead. **You then have to create and sign that token manually with the other node's key** — see the ⚠ note under Example B below. The RP sends request data calls to whatever `as_node_id` the token carries (§10.1).  
 > `source_request_id_list` must include **both** the pre-consent request_id and this complete-consent request_id.  
 > `expiration_datetime` is **required for every `usage_type` except `continuous_no_expire`** — token creation fails with `TOKEN_MUST_HAVE_EXPIRATION_TIME` otherwise. Give `one_time` consent_tokens a real redemption window — **24 hours** (the industry-standard window for this token type) — to actually be redeemed via Step 4, not just a few minutes.
 >
@@ -786,6 +890,70 @@ Token create body (token 1, `continuous_with_expire`, all services):
   ]
 }
 ```
+
+#### Token examples with a different `requester_node_id` or `as_node_id`
+
+The two bodies above use the defaults: `requester_node_id` = the calling RP (`rp1`) and `as_node_id` = this AS (`as1`). These examples show the two variations. Everything else in the body follows the same rules.
+
+**Example A — tokens for another RP node in the same organization** (`requester_node_id: "rp1-data"`)
+
+The RP sent `request_params.requester_node_id: "rp1-data"` (§9.1 example), and `rp1-data` passed the same-organization check (§9.2). The callback's `requester_node_id` is still `rp1`.
+
+```json
+{
+  "requester_node_id": "rp1-data",
+  "as_node_id": "as1",
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "source_request_id_list": ["req-pre-xxxx", "req-cc-deposit-as1"],
+  "token_objective": "เพื่อการพิจารณาให้สินเชื่อ",
+  "usage_type": "one_time",
+  "expiration_datetime": 1752592000,
+  "validate_identifier": true,
+  "validate_service_id": true,
+  "validate_service_extension": true,
+  "service_id_list": [
+    { "service_id": "900.deposit_transactions_basic_001", "service_version": "v1", "service_extension": [] }
+  ],
+  "sub_identity_list": [
+    { "namespace": "account_id", "identifier": "1234561234", "visible_identifier": "1234561234", "identifier_extension": "{\"accountSubType\":\"CURRENT\",\"institutionName\":\"Alpha Bank\",\"accountStatus\":\"ACTIVE\",\"accountName\":\"John Doe\"}" }
+  ]
+}
+```
+
+> Only `requester_node_id` changes (`rp1` → `rp1-data`). The token is still sent back through this complete-consent request (§9.4), so `rp1` receives it and must pass it to `rp1-data`. Only `rp1-data` can use it to request data.
+
+**Example B — data requests served by a different AS node** (`as_node_id: "as1-data"`)
+
+This bank handles pre-consent and complete-consent on `as1` but serves data requests from another of its nodes, `as1-data`. `as1` creates the token with `as_node_id: "as1-data"`:
+
+```json
+{
+  "requester_node_id": "rp1",
+  "as_node_id": "as1-data",
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "source_request_id_list": ["req-pre-xxxx", "req-cc-deposit-as1"],
+  "token_objective": "เพื่อการพิจารณาให้สินเชื่อ",
+  "usage_type": "one_time",
+  "expiration_datetime": 1752592000,
+  "validate_identifier": true,
+  "validate_service_id": true,
+  "validate_service_extension": true,
+  "service_id_list": [
+    { "service_id": "900.deposit_transactions_basic_001", "service_version": "v1", "service_extension": [] }
+  ],
+  "sub_identity_list": [
+    { "namespace": "account_id", "identifier": "1234561234", "visible_identifier": "1234561234", "identifier_extension": "{\"accountSubType\":\"CURRENT\",\"institutionName\":\"Alpha Bank\",\"accountStatus\":\"ACTIVE\",\"accountName\":\"John Doe\"}" }
+  ]
+}
+```
+
+> Only `as_node_id` changes (`as1` → `as1-data`). `as1` still sends the tokens to NDID for this complete-consent request (§9.4). The RP then sends its request data calls to `as1-data`. `as1-data` must be registered as a provider of every dataset `service_id` in the token (§3). Otherwise the platform's validation gate rejects the request data call (§10.2).
+>
+> **⚠ Signing a token for a second AS node: create and sign it manually.** `POST /v7/yourdata/utility/token` always signs with **the calling node's** signing key, and writes that key's version into `as_node_signing_key_version`. The node named in `as_node_id` verifies the token with **its own** signing key at that version. So a token that `as1` creates through the API with `as_node_id: "as1-data"` is rejected at `as1-data` with `INVALID_SIGNATURE`: the key versions don't match (and the keys are different anyway). Instead, the AS must build the token itself and sign it with `as1-data`'s signing key, putting `as1-data`'s key version in `as_node_signing_key_version`. See [Manual Consent Token Signing](yourdata-as-manual-consent-token.html): either build the token from scratch, or create it with `/utility/token` on `as1` and re-sign it with `as1-data`'s key.
+
+The two variations are independent. An AS can set both in one token, e.g. `requester_node_id: "rp1-data"` with `as_node_id: "as1-data"`.
 
 ### 9.4 AS: Send Consent Tokens to NDID
 
@@ -836,6 +1004,7 @@ GET /v7/yourdata/rp/request_data/req-cc-deposit-as1
 ```
 
 > Client receives only the opaque `accountId` array. Raw `consent_token` JWTs are stored server-side keyed by `(accountId, service_id)`.  
+> When decoding each JWT, also store its **`as_node_id`** claim. It may differ from the AS node that answered this complete-consent request (`source_node_id` above), and request data calls must be sent to the token's `as_node_id` (§10.1).  
 > Each decoded JWT payload includes a **`token_id`** (a UUID the AS generated when it created the token via `POST /v7/yourdata/utility/token`). The RP extracts and stores this `token_id` alongside `as_node_id` — both are required later to revoke the token (see [Step 5](#11-step-5--revoke-consent-on-chain)); the raw JWT itself is never resent.  
 > `source_signature`/`signature_signing_algorithm`/`signature_signing_key_version`/`data_salt` are how the RP's node verifies `data` wasn't tampered with in transit — the AS's node signs `data + data_salt` before sending; these four fields are always present on every `request_data` response, not just this one. `signature_signing_algorithm` is one of `RSASSA_PKCS1_V1_5_SHA_256/384/512`, `RSASSA_PSS_SHA_256/384/512`, `ECDSA_SHA_256/384`, or `Ed25519`.
 
@@ -870,7 +1039,58 @@ Example — Deposit Transactions Basic:
 ```
 
 > `authorization` = consent_token resolved by RP from `(accountId, service_id)`. Never sent by the client.  
+> **`as_node_id` must be the `as_node_id` written inside the consent_token** (decoded from the JWT at §9.5). Don't use the AS node you sent the complete-consent request to. Some AS organizations receive data requests on a **different node** than the one that handled pre-consent / complete-consent. For example, a bank may run complete-consent on `as1` and issue tokens with `as_node_id: "as1-data"`. The platform rejects the request if the token's `as_node_id` doesn't match the node the request is sent to (§10.2 check 7). Always read the target AS from the token itself.  
 > Which tier (Basic/Detail) and lookback period (6mo/12mo) applies is fully determined by which of the 8 split `service_id`s (§4) the RP calls — `service_extension` no longer carries that. This example shows the RP sending `service_extension: []` explicitly, matching the consent_token's (§9.3) own explicit `service_extension: []` on its `service_id_list`.
+
+#### Request data examples with a different `requester_node_id` or `as_node_id`
+
+These match the token examples in §9.3. Take the target from the token's decoded payload: send **from** the token's `requester_node_id`, **to** the token's `as_node_id`.
+
+**Example A — token has `requester_node_id: "rp1-data"`** (from §9.3 Example A). Send from `rp1-data`, to `as1`:
+
+```
+POST /v7/yourdata/rp/requests
+```
+```json
+{
+  "service_id": "900.deposit_transactions_basic_001",
+  "service_version": "v1",
+  "as_node_id": "as1",
+  "reference_id": "data-request-1750000000002",
+  "callback_url": "http://rp1-data-cb:6001/yourdata/rp/request_status_update",
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "request_params": "{\"fromBookingDateTime\":\"2026-01-01T00:00:00+07:00\",\"toBookingDateTime\":\"2026-03-31T23:59:59+07:00\",\"language\":\"EN\"}",
+  "authorization": "<consent_token with requester_node_id rp1-data>",
+  "request_timeout": 900,
+  "service_extension": []
+}
+```
+
+> Sending this from `rp1` fails, because the token's `requester_node_id` is `rp1-data` (§10.2 check 7).
+
+**Example B — token has `as_node_id: "as1-data"`** (from §9.3 Example B). Send from `rp1`, to `as1-data`, even though complete-consent went to `as1`:
+
+```
+POST /v7/yourdata/rp/requests
+```
+```json
+{
+  "service_id": "900.deposit_transactions_basic_001",
+  "service_version": "v1",
+  "as_node_id": "as1-data",
+  "reference_id": "data-request-1750000000003",
+  "callback_url": "http://rp-cb:6001/yourdata/rp/request_status_update",
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "request_params": "{\"fromBookingDateTime\":\"2026-01-01T00:00:00+07:00\",\"toBookingDateTime\":\"2026-03-31T23:59:59+07:00\",\"language\":\"EN\"}",
+  "authorization": "<consent_token with as_node_id as1-data>",
+  "request_timeout": 900,
+  "service_extension": []
+}
+```
+
+> Sending this with `"as_node_id": "as1"` fails, because the token's `as_node_id` is `as1-data` (§10.2 check 7). The data callback (§10.2) arrives at `as1-data` with `"node_id": "as1-data"`, and the RP's status callback shows `"as_node_id": "as1-data"`.
 
 ### 10.2 AS: Data Request Callback
 
@@ -1029,7 +1249,7 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
 
 ### 10.7 Data Response Examples by Service
 
-> Field names below are taken directly from the real `YourData_Schema_*` OpenAPI specs (SwaggerHub `NDID/YourData_Schema_{Deposit,EMoney,CardPayment,Loan}` v1.0.1, updated 27 Aug 2026), not invented mocks. Endpoints without a Basic/Detail split (Account, Balance, Outstanding Balance, Scheduled Payment everywhere; Statement for Card Payment/Loan) have exactly one response shape.
+> Field names below are taken directly from the real `YourData_Schema_*` OpenAPI specs (SwaggerHub `NDID/YourData_Schema_{Deposit,EMoney,CardPayment,Loan}` v1.0.1, updated 27 Aug 2026; Deposit re-verified after its 10 Nov 2026 in-place update), not invented mocks. Endpoints without a Basic/Detail split (Account, Balance, Outstanding Balance, Scheduled Payment everywhere; Statement for Card Payment/Loan) have exactly one response shape.
 
 #### Deposit — Account *(single response — no Basic/Detail)*
 ```json
@@ -1037,7 +1257,7 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
   "institutionName": "ABCB",
   "accountId": "1234561234",
   "ownerType": "INDIVIDUAL",
-  "accountType": "DEPOSIT",
+  "productAccountType": "DEPOSIT",
   "accountSubType": "SAVINGS",
   "accountStatus": "ACTIVE",
   "accountName": "Mr. Somchai Jaidee",
@@ -1112,7 +1332,7 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
   "institutionName": "ABCB",
   "accountId": "1234561234",
   "ownerType": "INDIVIDUAL",
-  "accountType": "DEPOSIT",
+  "productAccountType": "DEPOSIT",
   "accountSubType": "SAVINGS",
   "accountStatus": "ACTIVE",
   "accountName": "Mr. Somchai Jaidee",
@@ -1129,7 +1349,7 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
   "statementDescription": "Monthly savings account statement",
   "startDateTime": "2026-06-01T00:00:00+07:00",
   "endDateTime": "2026-06-30T23:59:59+07:00",
-  "numberofTotalItems": 1,
+  "numberOfTotalItems": 1,
   "statementEntries": [
     {
       "transactionId": "TXN-A-001",
@@ -1339,8 +1559,8 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
       "creditLimitEndOfMonth": 100000,
       "increaseCreditLimitInMonth": 0,
       "decreaseCreditLimitInMonth": 0,
-      "maxOSinMonth": 75200,
-      "minOSinMonth": 72000,
+      "maxOsInMonth": 75200,
+      "minOsInMonth": 72000,
       "interestRate": 6.5,
       "interestAmount": 390,
       "dueInstallment": 10
@@ -1412,7 +1632,6 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
   "ownerType": "INDIVIDUAL",
   "accountStatus": "ACTIVE",
   "accountName": "Mr. Somchai Jaidee",
-  "accountOwner": "SINGLE",
   "openingDate": "2023-01-01T00:00:00+07:00",
   "balanceInfo": [
     {
@@ -1422,7 +1641,7 @@ GET /v7/yourdata/rp/request_data/req-data-xxxx
   ],
   "startDateTime": "2026-06-01T00:00:00+07:00",
   "endDateTime": "2026-06-30T23:59:59+07:00",
-  "numberofTotalItems": 1,
+  "numberOfTotalItems": 1,
   "statementEntries": [
     {
       "transactionId": "EM-001",

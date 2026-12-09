@@ -188,6 +188,17 @@ export function sendYourDataError(
 }
 
 /**
+ * GET /v7/utility/nodes/{node_id}
+ * Node info — used for the same-organization check on complete-consent's
+ * request_params.requester_node_id. node_name is a JSON-encoded string.
+ */
+export function getNodeInfo(nodeId: string): Promise<{ node_name?: string }> {
+  return httpGet<{ node_name?: string }>(
+    `${config.ndidApiBaseUrl}/utility/nodes/${encodeURIComponent(nodeId)}`,
+  );
+}
+
+/**
  * POST /v7/yourdata/utility/token
  * Create a signed JWT / Your Data authorization token.
  * Used by AS to include consent proof when sending data.

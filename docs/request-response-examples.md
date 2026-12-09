@@ -96,24 +96,27 @@ actual granted usage window.
 
 ## 2) Complete-consent
 
-**`request_params`** — a JSON-stringified array of the full selected account items,
-echoed back exactly as received from pre-consent's `sub_identity_list`:
+**`request_params`** — a JSON-stringified object (YourData_Schema_Common v1.0.2) whose
+`sub_identity_list` holds the full selected account items, echoed back exactly as
+received from pre-consent's `sub_identity_list`:
 
 ```json
-[
-  {
-    "namespace": "account_id",
-    "identifier": "alpha-dep-a1b2c3d4",
-    "visible_identifier": "***-***-1234",
-    "identifier_extension": "{\"accountSubType\":\"CURRENT\"}"
-  },
-  {
-    "namespace": "account_id",
-    "identifier": "alpha-dep-e5f6a7b8",
-    "visible_identifier": "***-***-5678",
-    "identifier_extension": "{\"accountSubType\":\"SAVINGS\"}"
-  }
-]
+{
+  "sub_identity_list": [
+    {
+      "namespace": "account_id",
+      "identifier": "alpha-dep-a1b2c3d4",
+      "visible_identifier": "***-***-1234",
+      "identifier_extension": "{\"accountSubType\":\"CURRENT\"}"
+    },
+    {
+      "namespace": "account_id",
+      "identifier": "alpha-dep-e5f6a7b8",
+      "visible_identifier": "***-***-5678",
+      "identifier_extension": "{\"accountSubType\":\"SAVINGS\"}"
+    }
+  ]
+}
 ```
 
 **`authorization`**

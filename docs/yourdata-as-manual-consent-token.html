@@ -1,0 +1,1206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manual Consent Token Signing</title>
+    <style>
+      :root {
+        --primary: #1a3a6b;
+        --accent: #f5a623;
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --border: #e2e8f0;
+        --text: #1e293b;
+        --muted: #64748b;
+        --h2: #1a3a6b;
+        --code-bg: #0f172a;
+        --code-text: #e2e8f0;
+        --inline-code-bg: #eef2f7;
+        --hdr: #dc2626;
+        --hdr-bg: #fef2f2;
+        --pl: #7c3aed;
+        --pl-bg: #f5f3ff;
+        --sig: #0e7490;
+        --sig-bg: #ecfeff;
+        --ok: #15803d;
+        --ok-bg: #f0fdf4;
+        --bad: #b91c1c;
+        --bad-bg: #fef2f2;
+        --warn-bg: #fef3c7;
+        --warn-border: #f59e0b;
+        --info-bg: #eef2ff;
+        --info-border: #6366f1;
+        --input-bg: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --primary: #1e3a6b;
+          --bg: #0b1120;
+          --card: #111827;
+          --border: #263247;
+          --text: #e5e7eb;
+          --muted: #94a3b8;
+          --h2: #93c5fd;
+          --code-bg: #020617;
+          --inline-code-bg: #1e293b;
+          --hdr: #f87171;
+          --hdr-bg: #2a1215;
+          --pl: #c4b5fd;
+          --pl-bg: #1e1638;
+          --sig: #67e8f9;
+          --sig-bg: #082f37;
+          --ok: #4ade80;
+          --ok-bg: #0c2615;
+          --bad: #f87171;
+          --bad-bg: #2a1215;
+          --warn-bg: #3a2c08;
+          --info-bg: #1e1b4b;
+          --input-bg: #0b1120;
+        }
+      }
+      :root[data-theme="dark"] {
+        --primary: #1e3a6b;
+        --bg: #0b1120;
+        --card: #111827;
+        --border: #263247;
+        --text: #e5e7eb;
+        --muted: #94a3b8;
+        --h2: #93c5fd;
+        --code-bg: #020617;
+        --inline-code-bg: #1e293b;
+        --hdr: #f87171;
+        --hdr-bg: #2a1215;
+        --pl: #c4b5fd;
+        --pl-bg: #1e1638;
+        --sig: #67e8f9;
+        --sig-bg: #082f37;
+        --ok: #4ade80;
+        --ok-bg: #0c2615;
+        --bad: #f87171;
+        --bad-bg: #2a1215;
+        --warn-bg: #3a2c08;
+        --info-bg: #1e1b4b;
+        --input-bg: #0b1120;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      header {
+        background: var(--primary);
+        color: #fff;
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+      }
+      header h1 { font-size: 1.15rem; font-weight: 700; }
+      header .logo { height: 34px; width: auto; display: block; flex-shrink: 0; }
+      footer {
+        background: var(--primary);
+        color: #fff;
+        padding: 24px 16px;
+        font-size: 0.86rem;
+      }
+      footer .inner {
+        max-width: 1060px;
+        margin: 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px 28px;
+      }
+      footer .logo { height: 52px; width: auto; display: block; }
+      footer .contact { line-height: 1.7; }
+      footer .contact b { font-size: 0.95rem; }
+      footer a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+      footer .sep { opacity: 0.6; margin: 0 6px; }
+      .badge {
+        font-size: 0.72rem;
+        background: var(--accent);
+        color: #1e293b;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-weight: 700;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        padding: 10px 24px;
+        background: var(--card);
+        border-bottom: 1px solid var(--border);
+        font-size: 0.85rem;
+      }
+      nav a { color: var(--h2); text-decoration: none; }
+      nav a:hover { text-decoration: underline; }
+      main { max-width: 1060px; margin: 0 auto; padding: 24px 16px 64px; }
+      section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 22px 24px;
+        margin-bottom: 22px;
+      }
+      h2 { color: var(--h2); font-size: 1.15rem; margin-bottom: 12px; }
+      h3 { font-size: 0.98rem; margin: 18px 0 8px; }
+      p { margin-bottom: 10px; }
+      ul, ol { margin: 0 0 10px 22px; }
+      li { margin-bottom: 4px; }
+      code {
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.86em;
+        background: var(--inline-code-bg);
+        padding: 1px 5px;
+        border-radius: 4px;
+        overflow-wrap: anywhere;
+      }
+      pre {
+        background: var(--code-bg);
+        color: var(--code-text);
+        padding: 14px 16px;
+        border-radius: 8px;
+        overflow-x: auto;
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.8rem;
+        line-height: 1.55;
+        margin: 8px 0 12px;
+      }
+      pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+      .table-wrap { overflow-x: auto; margin: 8px 0 12px; }
+      table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+      th, td {
+        border: 1px solid var(--border);
+        padding: 7px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th { background: var(--bg); font-weight: 600; }
+      .callout {
+        border-left: 4px solid var(--info-border);
+        background: var(--info-bg);
+        padding: 10px 14px;
+        border-radius: 6px;
+        margin: 10px 0;
+      }
+      .callout.warn { border-color: var(--warn-border); background: var(--warn-bg); }
+      .muted { color: var(--muted); }
+      .src { font-size: 0.8rem; color: var(--muted); }
+
+      /* pipeline */
+      .pipeline {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+        margin: 14px 0 6px;
+        counter-reset: step;
+      }
+      .pipe {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: var(--bg);
+        position: relative;
+        font-size: 0.84rem;
+      }
+      .pipe::before {
+        counter-increment: step;
+        content: counter(step);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: #fff;
+        font-size: 0.75rem;
+        font-weight: 700;
+        margin-right: 6px;
+      }
+      .pipe b { font-size: 0.88rem; }
+      .pipe .who { display: block; color: var(--muted); font-size: 0.76rem; margin-top: 4px; }
+      .pipe.hsm { border-color: var(--sig); background: var(--sig-bg); }
+
+      /* token anatomy */
+      .token-anatomy {
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.8rem;
+        word-break: break-all;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px 14px;
+        margin: 10px 0;
+      }
+      .t-h { color: var(--hdr); }
+      .t-p { color: var(--pl); }
+      .t-s { color: var(--sig); }
+      .t-dot { color: var(--muted); font-weight: 700; }
+      .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.8rem; }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        margin-right: 6px;
+        background: currentColor;
+        vertical-align: -1px;
+      }
+
+      /* builder */
+      .builder { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      @media (max-width: 760px) { .builder { grid-template-columns: 1fr; } }
+      label { display: block; font-weight: 600; font-size: 0.82rem; margin: 8px 0 4px; }
+      select, input[type="text"], input[type="number"], textarea {
+        width: 100%;
+        background: var(--input-bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 7px 9px;
+        font-size: 0.85rem;
+        font-family: inherit;
+      }
+      textarea {
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.76rem;
+        min-height: 360px;
+        resize: vertical;
+      }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      button {
+        background: var(--primary);
+        color: #fff;
+        border: 0;
+        border-radius: 6px;
+        padding: 8px 14px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: transparent;
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      .stage { margin-bottom: 12px; }
+      .stage-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+      .out {
+        font-family: "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.75rem;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px 10px;
+        white-space: pre-wrap;
+        word-break: break-all;
+        max-height: 260px;
+        overflow: auto;
+      }
+      .out.h { border-left: 4px solid var(--hdr); }
+      .out.p { border-left: 4px solid var(--pl); }
+      .out.s { border-left: 4px solid var(--sig); }
+      .status {
+        padding: 8px 12px;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        margin-bottom: 10px;
+      }
+      .status.ok { background: var(--ok-bg); color: var(--ok); }
+      .status.bad { background: var(--bad-bg); color: var(--bad); }
+      .checks { list-style: none; margin: 0; }
+      .checks li { padding: 3px 0; font-size: 0.85rem; }
+      .checks .pass::before { content: "✔ "; color: var(--ok); font-weight: 700; }
+      .checks .fail::before { content: "✘ "; color: var(--bad); font-weight: 700; }
+      .checks .skip::before { content: "– "; color: var(--muted); font-weight: 700; }
+      .empty { color: var(--muted); font-style: italic; font-size: 0.85rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <img class="logo" src="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjUuNjkgMTQyLjYzIj48ZGVmcz48c3R5bGU+LmNscy0xe2ZpbGw6I2M4MDAwMDt9LmNscy0ye2ZpbGw6I2ZmZmZmZjt9LmNscy0ze2ZpbGw6I2NjMzIzMjt9LmNscy00e2ZpbGw6I2ZmZjt9LmNscy01e2ZpbGw6I2ZmZmZmZjt9PC9zdHlsZT48L2RlZnM+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJNMjg2LjkzLDIwNC4yOWwtMTgtMi4yMmExODIuMzIsMTgyLjMyLDAsMCwwLTQ0Ljc4LDBsLTE4LDIuMjJhMTcsMTcsMCwwLDEtMTctMTdsMS04LjE5YTIxMS43NCwyMTEuNzQsMCwwLDAsMC00OS41NmwtMS04LjE5YTE3LDE3LDAsMCwxLDE3LTE3bDIzLjI3LDMuMTlhMTI1LDEyNSwwLDAsMCwzNC4yNCwwbDIzLjI3LTMuMTlhMTcsMTcsMCwwLDEsMTcsMTdsLTEuMTksMTAuMDlhMTk1LjY0LDE5NS42NCwwLDAsMCwwLDQ1Ljc2bDEuMTksMTAuMDlBMTcsMTcsMCwwLDEsMjg2LjkzLDIwNC4yOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtMiIgZD0iTTk4LjY5LDE5My4xNmgwYTYuMjUsNi4yNSwwLDAsMS02LjI1LTYuMjZ2LTI1YTIxLjA2LDIxLjA2LDAsMCwwLTEuNjItOC4xMywyMS4xMSwyMS4xMSwwLDAsMC0xMS4xLTExLjEsMjAuOCwyMC44LDAsMCwwLTIyLjg4LDQuNDgsMjEuOTQsMjEuOTQsMCwwLDAtNC40OCw2LjYyLDIxLjI0LDIxLjI0LDAsMCwwLTEuNjEsOC4xM3YyNWE2LjI2LDYuMjYsMCwwLDEtNi4yNiw2LjI2aDBhNi4yNSw2LjI1LDAsMCwxLTYuMjUtNi4yNnYtMjVhMzMuMTUsMzMuMTUsMCwwLDEsMi42MS0xMywzMy4yMiwzMy4yMiwwLDAsMSwxNy43Ny0xNy43NywzMy42OCwzMy42OCwwLDAsMSwyNS45NSwwLDMzLjIyLDMzLjIyLDAsMCwxLDE3Ljc3LDE3Ljc3LDMzLjMyLDMzLjMyLDAsMCwxLDIuNiwxM3YyNUE2LjI1LDYuMjUsMCwwLDEsOTguNjksMTkzLjE2WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNMTc0LjU0LDExOC4xMmE2LjI1LDYuMjUsMCwwLDEsNi4yNSw2LjI1djM3LjUyYTMzLjE0LDMzLjE0LDAsMCwxLTIuNiwxMywzMy4yMiwzMy4yMiwwLDAsMS0xNy43NywxNy43NywzMy42OCwzMy42OCwwLDAsMS0yNS45NSwwLDMzLjIyLDMzLjIyLDAsMCwxLTE3Ljc3LTE3Ljc3LDMzLjU4LDMzLjU4LDAsMCwxLDAtMjYsMzMuMjIsMzMuMjIsMCwwLDEsMTcuNzctMTcuNzcsMzMuNzIsMzMuNzIsMCwwLDEsMjQuMjMtLjY3LDMzLjY5LDMzLjY5LDAsMCwxLDkuNTksNS4zNlYxMjQuMzdhNi4yNSw2LjI1LDAsMCwxLDYuMjUtNi4yNVptLTI3LjEsNjQuNjFhMjEsMjEsMCwwLDAsOC4xMy0xLjYxLDIxLjk0LDIxLjk0LDAsMCwwLDYuNjItNC40OCwyMS4wOCwyMS4wOCwwLDAsMCw0LjQzLTYuNjIsMjAuNjIsMjAuNjIsMCwwLDAsMC0xNi4yNiwyMS4wOCwyMS4wOCwwLDAsMC00LjQzLTYuNjIsMjEuOTQsMjEuOTQsMCwwLDAtNi42Mi00LjQ4LDIxLDIxLDAsMCwwLTguMTMtMS42MiwyMC43NywyMC43NywwLDAsMC04LjEzLDEuNjIsMjEuMDcsMjEuMDcsMCwwLDAtNi42MSw0LjQ4LDIxLjc5LDIxLjc5LDAsMCwwLTQuNDksNi42MiwyMS4zMywyMS4zMywwLDAsMCwwLDE2LjI2LDIxLjc5LDIxLjc5LDAsMCwwLDQuNDksNi42MiwyMS4wNywyMS4wNywwLDAsMCw2LjYxLDQuNDhBMjAuNzYsMjAuNzYsMCwwLDAsMTQ3LjQ0LDE4Mi43M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxjaXJjbGUgY2xhc3M9ImNscy0zIiBjeD0iNjAuNDEiIGN5PSI4Mi41MSIgcj0iNi4zIi8+PGNpcmNsZSBjbGFzcz0iY2xzLTQiIGN4PSI2MC40MSIgY3k9IjgyLjUxIiByPSIyLjQxIi8+PGNpcmNsZSBjbGFzcz0iY2xzLTMiIGN4PSIxMzYuMyIgY3k9IjIwLjAyIiByPSI2LjI1Ii8+PGNpcmNsZSBjbGFzcz0iY2xzLTQiIGN4PSIxMzUuOTkiIGN5PSIyMC4wNiIgcj0iMi40MSIvPjxwYXRoIGNsYXNzPSJjbHMtNCIgZD0iTTIxNi42OSwxMjcuNTZhNi43Nyw2Ljc3LDAsMSwxLDItNC43OEE2LjUxLDYuNTEsMCwwLDEsMjE2LjY5LDEyNy41NlptLTQuNzgsNS45M2gwYTUuOTQsNS45NCwwLDAsMSw1LjgsNi4wN3Y0NC41NmE2LDYsMCwwLDEtNS44LDYuMDhoMGE1Ljk0LDUuOTQsMCwwLDEtNS44LTYuMDhWMTM5LjU2QTUuOTQsNS45NCwwLDAsMSwyMTEuOTEsMTMzLjQ5WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjgzLDEyMC41OGE1LjgsNS44LDAsMCwxLDUuOCw1Ljh2MzQuODFhMzAuODMsMzAuODMsMCwwLDEtMi40MiwxMiwzMC43OCwzMC43OCwwLDAsMS0xNi40OCwxNi40OCwzMS4xNiwzMS4xNiwwLDAsMS0yNC4wOCwwLDMwLjc4LDMwLjc4LDAsMCwxLTE2LjQ4LTE2LjQ4LDMxLjE2LDMxLjE2LDAsMCwxLDAtMjQuMDgsMzAuNzgsMzAuNzgsMCwwLDEsMTYuNDgtMTYuNDhBMzAuOSwzMC45LDAsMCwxLDI3Ny4yMSwxMzdWMTI2LjM4YTUuOCw1LjgsMCwwLDEsNS44LTUuOFptLTI1LjE0LDYwYTE5LjU1LDE5LjU1LDAsMCwwLDcuNTQtMS41LDIwLjI3LDIwLjI3LDAsMCwwLDYuMTQtNC4xNiwxOS41OSwxOS41OSwwLDAsMCw0LjExLTYuMTQsMTkuMTEsMTkuMTEsMCwwLDAsMC0xNS4wOCwxOS41OSwxOS41OSwwLDAsMC00LjExLTYuMTQsMjAuMjcsMjAuMjcsMCwwLDAtNi4xNC00LjE2LDE5LjU1LDE5LjU1LDAsMCwwLTcuNTQtMS41LDE5LjI5LDE5LjI5LDAsMCwwLTcuNTQsMS41LDE5LjU2LDE5LjU2LDAsMCwwLTYuMTQsNC4xNiwyMC4yNywyMC4yNywwLDAsMC00LjE2LDYuMTQsMTkuNywxOS43LDAsMCwwLDAsMTUuMDgsMjAuMjcsMjAuMjcsMCwwLDAsNC4xNiw2LjE0LDE5LjU2LDE5LjU2LDAsMCwwLDYuMTQsNC4xNkExOS4yOSwxOS4yOSwwLDAsMCwyNTcuODcsMTgwLjUzWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjQ0LjYzLDE1Ny44MUExMi4yNiwxMi4yNiwwLDAsMSwyNjYuNDYsMTU0YTE4LjIyLDE4LjIyLDAsMCwwLDcuMTIsNiwuODcuODcsMCwwLDAsMS4yNS0uODl2MGEuODMuODMsMCwwLDAtLjQ4LS42NiwxNi41OCwxNi41OCwwLDAsMS02LjQ1LTUuNDVBMTQsMTQsMCwxLDAsMjQ1LDE2OS4xNWEyNS42NiwyNS42NiwwLDAsMSwyLjgxLDUuMjIuOTMuOTMsMCwwLDAsLjI5LjM5aDBhLjg4Ljg4LDAsMCwwLDEuMzQtMSwyNy4yMSwyNy4yMSwwLDAsMC0zLTUuNkExMi4yNCwxMi4yNCwwLDAsMSwyNDQuNjMsMTU3LjgxWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjQ4Ljg1LDE1OWE3Ljg5LDcuODksMCwwLDEsMTQtMi40MiwyMi41OSwyMi41OSwwLDAsMCwxMC42NSw4LjIyLjg2Ljg2LDAsMCwwLDEuMTUtLjY2aDBhLjg5Ljg5LDAsMCwwLS41NS0xLDIwLjg2LDIwLjg2LDAsMCwxLTkuODItNy41OSw5LjYzLDkuNjMsMCwxLDAtMTUuNzUsMTEuMDgsMjkuNjIsMjkuNjIsMCwwLDEsNC42MSwxMC4yMi44NS44NSwwLDAsMCwuNjEuNjRoMGEuODcuODcsMCwwLDAsMS4wNy0xQTMxLjI3LDMxLjI3LDAsMCwwLDI1MCwxNjUuNjIsNy44NSw3Ljg1LDAsMCwxLDI0OC44NSwxNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTQiIGQ9Ik0yNTkuNDcsMTc3Yy0uMTYtLjg1LS4zNS0xLjcxLS41OC0yLjU1YS45LjksMCwwLDAtMS0uNjguODcuODcsMCwwLDAtLjcsMS4wOWMuMjIuODEuNDEsMS42NC41NiwyLjQ2YS44OC44OCwwLDAsMCwuODkuNzJoMEEuODcuODcsMCwwLDAsMjU5LjQ3LDE3N1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNCIgZD0iTTI2MC43MywxNTguMDdhNS4yNSw1LjI1LDAsMSwwLTguNTksNiwzNS41OCwzNS41OCwwLDAsMCwxMy42NiwxMS42Ni44OS44OSwwLDAsMCwuODEsMGgwYS44Ny44NywwLDAsMC0uMDYtMS41NCwzMy43NCwzMy43NCwwLDAsMS0xMy0xMS4wOCwzLjUsMy41LDAsMSwxLDUuNzItNEEyNy4xMywyNy4xMywwLDAsMCwyNzIuMjEsMTY5YS44Ni44NiwwLDAsMCwxLjA3LS40NHYwYS44Ni44NiwwLDAsMC0uNDgtMS4xOEEyNS4yNCwyNS4yNCwwLDAsMSwyNjAuNzMsMTU4LjA3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjU3LjE2LDE2MC41OWEuODcuODcsMCwwLDAtMS4yOS0uMTYuOS45LDAsMCwwLS4xMiwxLjIsMzEuMzksMzEuMzksMCwwLDAsMTMuOTIsMTEsLjg3Ljg3LDAsMCwwLDEtLjIyaDBhLjg1Ljg1LDAsMCwwLS4zMy0xLjM2QTI5LjQyLDI5LjQyLDAsMCwxLDI1Ny4xNiwxNjAuNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTQiIGQ9Ik0yNzAsMTUxLjUyYy4yNC4zNC40OS42Ni43NSwxYS43MS43MSwwLDAsMCwxLjEyLS44NywxNy42LDE3LjYsMCwwLDAtMTAtNi44OC42MS42MSwwLDAsMC0uMzEsMS4xOEMyNjQuOTEsMTQ2Ljk0LDI2Ny44MywxNDguMzgsMjcwLDE1MS41MloiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTgxLjIsMjIxLjg1VjIxMS41OUg3Ny41NFYyMDkuNWg5LjgxdjIuMDlIODMuN3YxMC4yNloiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTkyLjA3LDIwOS41VjIxNGEzLjUyLDMuNTIsMCwwLDEsMi43NC0xLjM0LDMuNDgsMy40OCwwLDAsMSwxLjQ3LjMsMi41LDIuNSwwLDAsMSwxLC43OCwyLjY0LDIuNjQsMCwwLDEsLjQ2LDEsOS42Miw5LjYyLDAsMCwxLC4xMiwxLjc4djUuMjVIOTUuNDh2LTQuNzNhNyw3LDAsMCwwLS4xMy0xLjc4LDEuMTQsMS4xNCwwLDAsMC0uNDgtLjYsMS40OSwxLjQ5LDAsMCwwLS44NS0uMjMsMiwyLDAsMCwwLTEuMDYuMjksMS42NywxLjY3LDAsMCwwLS42Ny44Niw1LDUsMCwwLDAtLjIyLDEuNzF2NC40OEg4OS43VjIwOS41WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTA1LjY0LDIxOWwyLjM2LjRhMy44OSwzLjg5LDAsMCwxLTEuNDQsMiw0LjIxLDQuMjEsMCwwLDEtMi40NS42Nyw0LDQsMCwwLDEtMy40Ni0xLjUyLDUuMTMsNS4xMywwLDAsMS0uODgtMy4wOSw1LDUsMCwwLDEsMS4xNi0zLjQ4LDMuODQsMy44NCwwLDAsMSwyLjk0LTEuMjZBNCw0LDAsMCwxLDEwNywyMTRhNS44Niw1Ljg2LDAsMCwxLDEuMTEsNGgtNS45NGEyLjQsMi40LDAsMCwwLC41OCwxLjY0LDEuNzgsMS43OCwwLDAsMCwxLjM2LjU4LDEuNDksMS40OSwwLDAsMCwuOTQtLjNBMS44OSwxLjg5LDAsMCwwLDEwNS42NCwyMTlabS4xNC0yLjM5YTIuMjcsMi4yNywwLDAsMC0uNTQtMS41NiwxLjYsMS42LDAsMCwwLTEuMjMtLjU0LDEuNjUsMS42NSwwLDAsMC0xLjI4LjU3LDIuMTcsMi4xNywwLDAsMC0uNDksMS41M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTExNC43MSwyMDkuNWg0LjU2YTguNzQsOC43NCwwLDAsMSwyLjM1LjI0LDQuMDYsNC4wNiwwLDAsMSwxLjg2LDEuMTMsNS40Nyw1LjQ3LDAsMCwxLDEuMTgsMiw5LjEzLDkuMTMsMCwwLDEsLjQxLDIuOTIsOC4xNiw4LjE2LDAsMCwxLS4zOCwyLjYzLDUuNDMsNS40MywwLDAsMS0xLjMyLDIuMTgsNC4zOSw0LjM5LDAsMCwxLTEuNzYsMSw3LjY0LDcuNjQsMCwwLDEtMi4yLjI2aC00LjdabTIuNSwyLjA5djguMThoMS44NmE2LjY5LDYuNjksMCwwLDAsMS41MS0uMTIsMi4yNiwyLjI2LDAsMCwwLDEtLjUxLDIuNiwyLjYsMCwwLDAsLjY2LTEuMTksOC4wOSw4LjA5LDAsMCwwLC4yNS0yLjI3LDcuMjksNy4yOSwwLDAsMC0uMjUtMi4xOSwyLjg2LDIuODYsMCwwLDAtLjcxLTEuMiwyLjMzLDIuMzMsMCwwLDAtMS4xNS0uNTgsMTEuMjIsMTEuMjIsMCwwLDAtMi0uMTJaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xMjcsMjExLjY5VjIwOS41aDIuMzd2Mi4xOVptMCwxMC4xNlYyMTIuOWgyLjM3djguOTVaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xMzEuMzcsMjIyLjQ0bDIuNzEuMzNhLjkzLjkzLDAsMCwwLC4zMS42NSwxLjc2LDEuNzYsMCwwLDAsMS4wNi4yNSwyLjcsMi43LDAsMCwwLDEuMzktLjI4LDEuMDgsMS4wOCwwLDAsMCwuNDctLjYsMy4yOSwzLjI5LDAsMCwwLC4xMS0xLjA4VjIyMC40YTMuMTgsMy4xOCwwLDAsMS0yLjY4LDEuNDUsMy4zLDMuMywwLDAsMS0yLjg1LTEuNTIsNS4yMiw1LjIyLDAsMCwxLS44My0zLDQuOTQsNC45NCwwLDAsMSwxLjA4LTMuNDQsMy41MiwzLjUyLDAsMCwxLDIuNy0xLjE5LDMuMjcsMy4yNywwLDAsMSwyLjczLDEuNDZWMjEyLjloMi4yMnY4YTguMTQsOC4xNCwwLDAsMS0uMjYsMi4zNywzLDMsMCwwLDEtLjczLDEuMjMsMy4zMSwzLjMxLDAsMCwxLTEuMjYuNyw2LjY0LDYuNjQsMCwwLDEtMiwuMjUsNS4xMyw1LjEzLDAsMCwxLTMuMjItLjc4LDIuNDEsMi40MSwwLDAsMS0uOTUtMlptMi4xMi01LjI1YTMuMjMsMy4yMywwLDAsMCwuNTUsMi4wOSwxLjcxLDEuNzEsMCwwLDAsMS4zNi42NiwxLjksMS45LDAsMCwwLDEuNDctLjY4LDIuOTQsMi45NCwwLDAsMCwuNi0yLDMuMTMsMy4xMywwLDAsMC0uNTgtMi4wNiwxLjgxLDEuODEsMCwwLDAtMS40NS0uNjgsMS43NiwxLjc2LDAsMCwwLTEuNC42NkEzLjEyLDMuMTIsMCwwLDAsMTMzLjQ5LDIxNy4xOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE0Mi4xMiwyMTEuNjlWMjA5LjVoMi4zNnYyLjE5Wm0wLDEwLjE2VjIxMi45aDIuMzZ2OC45NVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE1MSwyMTIuOXYxLjg5aC0xLjYydjMuNjFhNy4zNSw3LjM1LDAsMCwwLC4wNSwxLjI3LjUyLjUyLDAsMCwwLC4yMS4zLjY1LjY1LDAsMCwwLC40LjEyLDMuMTUsMy4xNSwwLDAsMCwxLS4yM2wuMiwxLjg0YTQuNjIsNC42MiwwLDAsMS0xLjg3LjM1LDMsMywwLDAsMS0xLjE1LS4yMSwxLjYzLDEuNjMsMCwwLDEtLjc2LS41NiwyLjExLDIuMTEsMCwwLDEtLjMzLS45MiwxMS40LDExLjQsMCwwLDEtLjA4LTEuNjd2LTMuOWgtMS4wOFYyMTIuOUgxNDd2LTEuNzdsMi4zOC0xLjM5djMuMTZaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xNTQuMzksMjE1LjYzbC0yLjE1LS4zOGEzLjM1LDMuMzUsMCwwLDEsMS4yNS0xLjkyLDQuNTQsNC41NCwwLDAsMSwyLjYzLS42Myw1LjY1LDUuNjUsMCwwLDEsMi4zNi4zOCwyLjMsMi4zLDAsMCwxLDEuMDkuOTUsNC44Niw0Ljg2LDAsMCwxLC4zMiwyLjEybDAsMi43NmExMC4yLDEwLjIsMCwwLDAsLjExLDEuNzQsNS4zLDUuMywwLDAsMCwuNDMsMS4yaC0yLjM0Yy0uMDYtLjE2LS4xNC0uMzktLjIzLS43LDAtLjE0LS4wNy0uMjMtLjA4LS4yOGE0LjMxLDQuMzEsMCwwLDEtMS4zLjg5LDMuODMsMy44MywwLDAsMS0xLjQ4LjI5LDMsMywwLDAsMS0yLjE3LS43NSwyLjQ5LDIuNDksMCwwLDEtLjgtMS44OSwyLjUyLDIuNTIsMCwwLDEsLjM2LTEuMzUsMi4zMiwyLjMyLDAsMCwxLDEtLjkxLDcuOTMsNy45MywwLDAsMSwxLjg4LS41NiwxMi4yNCwxMi4yNCwwLDAsMCwyLjMtLjU4di0uMjNhMS4yMywxLjIzLDAsMCwwLS4zNC0xLDIsMiwwLDAsMC0xLjI3LS4yOSwxLjcxLDEuNzEsMCwwLDAtMSwuMjVBMS43NywxLjc3LDAsMCwwLDE1NC4zOSwyMTUuNjNabTMuMTcsMS45MmExMS43OSwxMS43OSwwLDAsMS0xLjQ0LjM3LDQuMTUsNC4xNSwwLDAsMC0xLjI5LjQxLDEsMSwwLDAsMC0uNDYuODMsMS4xNCwxLjE0LDAsMCwwLC4zNy44NiwxLjMxLDEuMzEsMCwwLDAsLjk0LjM3LDIsMiwwLDAsMCwxLjIyLS40MywxLjQ1LDEuNDUsMCwwLDAsLjU3LS43OCw0LjgsNC44LDAsMCwwLC4wOS0xLjE1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTYyLDIyMS44NVYyMDkuNWgyLjM3djEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTc1LjA5LDIyMS44NWwtMy0xMi4zNWgyLjU2bDEuODYsOC40OCwyLjI2LTguNDhoM2wyLjE3LDguNjMsMS44OS04LjYzaDIuNTFsLTMsMTIuMzVoLTIuNjRsLTIuNDYtOS4yMy0yLjQ1LDkuMjNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xOTQuMTMsMjE5bDIuMzYuNGE0LDQsMCwwLDEtMS40NCwyLDQuMjQsNC4yNCwwLDAsMS0yLjQ2LjY3LDQsNCwwLDAsMS0zLjQ1LTEuNTIsNS4xNCw1LjE0LDAsMCwxLS44OS0zLjA5LDQuOTIsNC45MiwwLDAsMSwxLjE3LTMuNDgsMy44MSwzLjgxLDAsMCwxLDIuOTQtMS4yNiw0LDQsMCwwLDEsMy4xNSwxLjMyLDUuODEsNS44MSwwLDAsMSwxLjEsNGgtNS45M2EyLjQ0LDIuNDQsMCwwLDAsLjU3LDEuNjQsMS44LDEuOCwwLDAsMCwxLjM3LjU4LDEuNDQsMS40NCwwLDAsMCwuOTMtLjNBMS44NCwxLjg0LDAsMCwwLDE5NC4xMywyMTlabS4xMy0yLjM5YTIuMjcsMi4yNywwLDAsMC0uNTMtMS41NiwxLjcsMS43LDAsMCwwLTIuNTEsMCwyLjE3LDIuMTcsMCwwLDAtLjUsMS41M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE5OC42NCwyMjEuODVWMjA5LjVIMjAxdjEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjAzLjA4LDIyMS44NVYyMDkuNWgyLjM3djEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjA3LjE0LDIxOC41NnYtMi4zN2g0LjY1djIuMzdaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yMTIuOTMsMjIxLjg1VjIwOS41aDIuMzdWMjE0YTMuMzUsMy4zNSwwLDAsMSwyLjU5LTEuMjUsMy41MSwzLjUxLDAsMCwxLDIuNzEsMS4xOSw0Ljg5LDQuODksMCwwLDEsMS4wNywzLjM5LDUuMTUsNS4xNSwwLDAsMS0xLjEsMy41MywzLjM4LDMuMzgsMCwwLDEtMi42NSwxLjI0LDMuMjIsMy4yMiwwLDAsMS0xLjUxLS4zOCwzLjYxLDMuNjEsMCwwLDEtMS4yOC0xLjEzdjEuMzFabTIuMzUtNC42N2EzLjczLDMuNzMsMCwwLDAsLjQ0LDIuMDYsMS44NiwxLjg2LDAsMCwwLDEuNjMuOTQsMS42OCwxLjY4LDAsMCwwLDEuMzQtLjY3LDMuMzMsMy4zMywwLDAsMCwuNTUtMi4xMSwzLjQ5LDMuNDksMCwwLDAtLjU2LTIuMjEsMS43NiwxLjc2LDAsMCwwLTEuNDItLjY4LDEuOCwxLjgsMCwwLDAtMS40Mi42NkEzLjExLDMuMTEsMCwwLDAsMjE1LjI4LDIxNy4xOFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTIyOS4wNywyMTlsMi4zNi40YTQsNCwwLDAsMS0xLjQ0LDIsNC4yMSw0LjIxLDAsMCwxLTIuNDUuNjcsNCw0LDAsMCwxLTMuNDYtMS41Miw1LjEzLDUuMTMsMCwwLDEtLjg4LTMuMDksNC45MSw0LjkxLDAsMCwxLDEuMTYtMy40OCwzLjgxLDMuODEsMCwwLDEsMi45NC0xLjI2LDQsNCwwLDAsMSwzLjE1LDEuMzIsNS44MSw1LjgxLDAsMCwxLDEuMSw0aC01LjkzYTIuNCwyLjQsMCwwLDAsLjU4LDEuNjQsMS43OCwxLjc4LDAsMCwwLDEuMzYuNTgsMS40OSwxLjQ5LDAsMCwwLC45NC0uM0ExLjg5LDEuODksMCwwLDAsMjI5LjA3LDIxOVptLjEzLTIuMzlhMi4yMiwyLjIyLDAsMCwwLS41My0xLjU2LDEuNiwxLjYsMCwwLDAtMS4yMy0uNTQsMS42NSwxLjY1LDAsMCwwLTEuMjguNTcsMi4xNywyLjE3LDAsMCwwLS40OSwxLjUzWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjMzLDIxMS42OVYyMDkuNWgyLjM3djIuMTlabTAsMTAuMTZWMjEyLjloMi4zN3Y4Ljk1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjQ2LjA1LDIyMS44NWgtMi4zN3YtNC41N2E3LjEsNy4xLDAsMCwwLS4xNS0xLjg3LDEuMzcsMS4zNywwLDAsMC0uNDktLjY2LDEuMzksMS4zOSwwLDAsMC0uODItLjI0LDIsMiwwLDAsMC0xLjExLjM0LDEuNywxLjcsMCwwLDAtLjY3Ljg5LDcuOCw3LjgsMCwwLDAtLjE4LDIuMDZ2NGgtMi4zN1YyMTIuOWgyLjJ2MS4zMkEzLjYsMy42LDAsMCwxLDI0MywyMTIuN2EzLjY4LDMuNjgsMCwwLDEsMS40My4yOCwyLjQ3LDIuNDcsMCwwLDEsMSwuNzIsMi43NywyLjc3LDAsMCwxLC40NiwxLDcuMTksNy4xOSwwLDAsMSwuMTMsMS41OVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTI0OC4zMywyMjIuNDRsMi43LjMzYTEsMSwwLDAsMCwuMzEuNjUsMS43OCwxLjc4LDAsMCwwLDEuMDYuMjUsMi42OCwyLjY4LDAsMCwwLDEuMzktLjI4LDEuMTMsMS4xMywwLDAsMCwuNDgtLjYsMy42LDMuNiwwLDAsMCwuMTEtMS4wOFYyMjAuNGEzLjIsMy4yLDAsMCwxLTIuNjgsMS40NSwzLjMyLDMuMzIsMCwwLDEtMi44Ni0xLjUyLDUuMjIsNS4yMiwwLDAsMS0uODItMyw0Ljk0LDQuOTQsMCwwLDEsMS4wOC0zLjQ0LDMuNSwzLjUsMCwwLDEsMi42OS0xLjE5LDMuMjgsMy4yOCwwLDAsMSwyLjc0LDEuNDZWMjEyLjloMi4yMXY4YTcuOCw3LjgsMCwwLDEtLjI2LDIuMzcsMywzLDAsMCwxLS43MywxLjIzLDMuMjQsMy4yNCwwLDAsMS0xLjI2LjcsNi42MSw2LjYxLDAsMCwxLTIsLjI1LDUuMTcsNS4xNywwLDAsMS0zLjIzLS43OCwyLjQ0LDIuNDQsMCwwLDEtMS0yQzI0OC4zMiwyMjIuNjUsMjQ4LjMyLDIyMi41NSwyNDguMzMsMjIyLjQ0Wm0yLjExLTUuMjVhMy4yOSwzLjI5LDAsMCwwLC41NSwyLjA5LDEuNzEsMS43MSwwLDAsMCwxLjM2LjY2LDEuOSwxLjksMCwwLDAsMS40Ny0uNjgsMi45NCwyLjk0LDAsMCwwLC42LTIsMy4xMywzLjEzLDAsMCwwLS41Ny0yLjA2LDEuODQsMS44NCwwLDAsMC0xLjQ1LS42OCwxLjc2LDEuNzYsMCwwLDAtMS40MS42NkEzLjE4LDMuMTgsMCwwLDAsMjUwLjQ0LDIxNy4xOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTQyLjQ3LDIzMUg0N2E4Ljc0LDguNzQsMCwwLDEsMi4zNS4yNCw0LjA4LDQuMDgsMCwwLDEsMS44NywxLjE0LDUuNDQsNS40NCwwLDAsMSwxLjE4LDIsOS40LDkuNCwwLDAsMSwuNCwyLjkyLDguMjUsOC4yNSwwLDAsMS0uMzgsMi42Myw1LjU3LDUuNTcsMCwwLDEtMS4zMiwyLjE4LDQuNCw0LjQsMCwwLDEtMS43NSwxLDcuNDIsNy40MiwwLDAsMS0yLjIxLjI2aC00LjdabTIuNSwyLjA5djguMThoMS44NmE3LjUyLDcuNTIsMCwwLDAsMS41MS0uMTEsMi40OSwyLjQ5LDAsMCwwLDEtLjUyLDIuNjksMi42OSwwLDAsMCwuNjUtMS4xOSw4LDgsMCwwLDAsLjI1LTIuMjZBNy4zMiw3LjMyLDAsMCwwLDUwLDIzNWEyLjkyLDIuOTIsMCwwLDAtLjcxLTEuMiwyLjQyLDIuNDIsMCwwLDAtMS4xNS0uNTgsMTEuMTQsMTEuMTQsMCwwLDAtMi0uMTJaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik01NywyMzcuMTNsLTIuMTUtLjM5YTMuMywzLjMsMCwwLDEsMS4yNS0xLjkyLDQuNTQsNC41NCwwLDAsMSwyLjYzLS42Myw1LjY5LDUuNjksMCwwLDEsMi4zNi4zOCwyLjQsMi40LDAsMCwxLDEuMDksMSw0LjkzLDQuOTMsMCwwLDEsLjMxLDIuMTJsMCwyLjc2YTEwLjIsMTAuMiwwLDAsMCwuMTEsMS43NCw1LDUsMCwwLDAsLjQzLDEuMkg2MC43MWE2LjA2LDYuMDYsMCwwLDEtLjIzLS42OSwxLjgyLDEuODIsMCwwLDAtLjA5LS4yOCw0LjEyLDQuMTIsMCwwLDEtMS4yOS44OCwzLjY2LDMuNjYsMCwwLDEtMS40OC4zLDMsMywwLDAsMS0yLjE3LS43NSwyLjQ2LDIuNDYsMCwwLDEtLjgtMS45LDIuNTUsMi41NSwwLDAsMSwuMzYtMS4zNSwyLjMyLDIuMzIsMCwwLDEsMS0uOTEsNy41NCw3LjU0LDAsMCwxLDEuODgtLjU1LDEzLjA5LDEzLjA5LDAsMCwwLDIuMy0uNTh2LS4yNGExLjIsMS4yLDAsMCwwLS4zNC0xQTIsMiwwLDAsMCw1OC42LDIzNmExLjc3LDEuNzcsMCwwLDAtMSwuMjRBMS44MiwxLjgyLDAsMCwwLDU3LDIzNy4xM1ptMy4xNywxLjkyYTE0LjY1LDE0LjY1LDAsMCwxLTEuNDQuMzYsNC40NSw0LjQ1LDAsMCwwLTEuMjkuNDEsMSwxLDAsMCwwLS40Ni44NCwxLjE1LDEuMTUsMCwwLDAsLjM3Ljg2LDEuMjgsMS4yOCwwLDAsMCwuOTQuMzYsMiwyLDAsMCwwLDEuMjItLjQyLDEuNTEsMS41MSwwLDAsMCwuNTctLjc5LDQuNzQsNC43NCwwLDAsMCwuMDktMS4xNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTY4Ljc2LDIzNC40djEuODhINjcuMTR2My42MWE4Ljg5LDguODksMCwwLDAsMCwxLjI4LjUyLjUyLDAsMCwwLC4yMS4zLjcyLjcyLDAsMCwwLC40LjExLDMuMDYsMy4wNiwwLDAsMCwxLS4yMmwuMiwxLjgzYTQuNjIsNC42MiwwLDAsMS0xLjg3LjM2LDMsMywwLDAsMS0xLjE1LS4yMiwxLjc0LDEuNzQsMCwwLDEtLjc2LS41NSwyLjIxLDIuMjEsMCwwLDEtLjMzLS45MywxMS43MywxMS43MywwLDAsMS0uMDctMS42NnYtMy45MUg2My42OFYyMzQuNGgxLjA5di0xLjc4bDIuMzctMS4zOHYzLjE2WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNNzIuMTgsMjM3LjEzLDcwLDIzNi43NGEzLjMsMy4zLDAsMCwxLDEuMjUtMS45Miw0LjU0LDQuNTQsMCwwLDEsMi42My0uNjMsNS42OSw1LjY5LDAsMCwxLDIuMzYuMzgsMi40LDIuNCwwLDAsMSwxLjA5LDEsNC45Myw0LjkzLDAsMCwxLC4zMSwyLjEybDAsMi43NmExMC4yLDEwLjIsMCwwLDAsLjExLDEuNzQsNSw1LDAsMCwwLC40MywxLjJINzUuODVhNi4wNiw2LjA2LDAsMCwxLS4yMy0uNjksMS44MiwxLjgyLDAsMCwwLS4wOS0uMjgsNC4xMiw0LjEyLDAsMCwxLTEuMjkuODgsMy42OSwzLjY5LDAsMCwxLTEuNDguMywzLjA3LDMuMDcsMCwwLDEtMi4xOC0uNzUsMi40OSwyLjQ5LDAsMCwxLS43OS0xLjksMi41NSwyLjU1LDAsMCwxLC4zNi0xLjM1LDIuMzIsMi4zMiwwLDAsMSwxLS45MSw3LjU0LDcuNTQsMCwwLDEsMS44OC0uNTUsMTMuMDksMTMuMDksMCwwLDAsMi4zLS41OHYtLjI0YTEuMiwxLjIsMCwwLDAtLjM0LTEsMiwyLDAsMCwwLTEuMjctLjI5LDEuNzcsMS43NywwLDAsMC0xLC4yNEExLjgyLDEuODIsMCwwLDAsNzIuMTgsMjM3LjEzWm0zLjE3LDEuOTJhMTQuNjUsMTQuNjUsMCwwLDEtMS40NC4zNiw0LjQ1LDQuNDUsMCwwLDAtMS4yOS40MSwxLDEsMCwwLDAtLjQ2Ljg0LDEuMTUsMS4xNSwwLDAsMCwuMzcuODYsMS4yOCwxLjI4LDAsMCwwLC45NC4zNiwyLDIsMCwwLDAsMS4yMi0uNDIsMS41MSwxLjUxLDAsMCwwLC41Ny0uNzksNC43NCw0Ljc0LDAsMCwwLC4wOS0xLjE1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNODUuNzMsMjQzLjM0VjIzMWg5LjE2djIuMDlIODguMjN2Mi43NGg2LjJ2Mi4wOGgtNi4ydjMuMzZoNi45djIuMDhaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik05Ni43NywyNDMuMzRsMy4yMi00LjZMOTYuOSwyMzQuNGgyLjg5bDEuNTksMi40NkwxMDMsMjM0LjRoMi43OGwtMyw0LjIzLDMuMzEsNC43MWgtMi45bC0xLjgyLTIuNzctMS44NCwyLjc3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTE1LjMxLDIzN2wtMi4zMy40MmExLjcxLDEuNzEsMCwwLDAtLjU0LTEuMDUsMS41OCwxLjU4LDAsMCwwLTEuMDgtLjM1LDEuNzYsMS43NiwwLDAsMC0xLjQxLjYxLDMuMTIsMy4xMiwwLDAsMC0uNTMsMkEzLjYsMy42LDAsMCwwLDExMCwyNDFhMS43MywxLjczLDAsMCwwLDEuNDMuNjYsMS42LDEuNiwwLDAsMCwxLjExLS4zOSwyLjI2LDIuMjYsMCwwLDAsLjYtMS4zMWwyLjMzLjM5YTQuMTEsNC4xMSwwLDAsMS0xLjM5LDIuNDIsNC4zMyw0LjMzLDAsMCwxLTIuNzUuODIsNC4xLDQuMSwwLDAsMS0zLjEzLTEuMjQsNS42NCw1LjY0LDAsMCwxLDAtNi44OCw0LjE4LDQuMTgsMCwwLDEsMy4xNy0xLjI0LDQuMzMsNC4zMywwLDAsMSwyLjYuNzFBMy45LDMuOSwwLDAsMSwxMTUuMzEsMjM3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTE5LjQ4LDIzMXY0LjU0YTMuNDgsMy40OCwwLDAsMSwyLjczLTEuMzQsMy41MywzLjUzLDAsMCwxLDEuNDguMzEsMi40LDIuNCwwLDAsMSwxLC43NywyLjg4LDIuODgsMCwwLDEsLjQ1LDEsOC41Miw4LjUyLDAsMCwxLC4xMywxLjc4djUuMjRoLTIuMzd2LTQuNzJhNi45MSw2LjkxLDAsMCwwLS4xNC0xLjc5LDEuMTYsMS4xNiwwLDAsMC0uNDctLjYsMS41MywxLjUzLDAsMCwwLS44Ni0uMjIsMiwyLDAsMCwwLTEsLjI4LDEuNjMsMS42MywwLDAsMC0uNjguODcsNS4yMiw1LjIyLDAsMCwwLS4yMSwxLjd2NC40OGgtMi4zN1YyMzFaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xMjkuMzMsMjM3LjEzbC0yLjE1LS4zOWEzLjI5LDMuMjksMCwwLDEsMS4yNC0xLjkyLDQuNTQsNC41NCwwLDAsMSwyLjYzLS42Myw1LjY1LDUuNjUsMCwwLDEsMi4zNi4zOCwyLjM1LDIuMzUsMCwwLDEsMS4wOSwxLDQuODksNC44OSwwLDAsMSwuMzIsMi4xMmwwLDIuNzZhOS4wNSw5LjA1LDAsMCwwLC4xMiwxLjc0LDQuNTQsNC41NCwwLDAsMCwuNDIsMS4ySDEzM2MtLjA2LS4xNS0uMTQtLjM5LS4yMy0uNjlhMi4zNiwyLjM2LDAsMCwwLS4wOC0uMjgsNC4yNyw0LjI3LDAsMCwxLTEuMy44OCwzLjY1LDMuNjUsMCwwLDEtMS40Ny4zLDMuMDUsMy4wNSwwLDAsMS0yLjE4LS43NSwyLjUsMi41LDAsMCwxLS44LTEuOSwyLjU1LDIuNTUsMCwwLDEsLjM2LTEuMzUsMi4zNywyLjM3LDAsMCwxLDEtLjkxLDcuNTQsNy41NCwwLDAsMSwxLjg4LS41NSwxMi44NSwxMi44NSwwLDAsMCwyLjMtLjU4di0uMjRhMS4yNCwxLjI0LDAsMCwwLS4zMy0xLDIsMiwwLDAsMC0xLjI4LS4yOSwxLjcxLDEuNzEsMCwwLDAtMSwuMjRBMS42OSwxLjY5LDAsMCwwLDEyOS4zMywyMzcuMTNabTMuMTYsMS45MmExNC42NSwxNC42NSwwLDAsMS0xLjQ0LjM2LDQuNTcsNC41NywwLDAsMC0xLjI5LjQxLDEsMSwwLDAsMC0uNDYuODQsMS4xNSwxLjE1LDAsMCwwLC4zNy44NiwxLjMsMS4zLDAsMCwwLC45NC4zNiwyLjA4LDIuMDgsMCwwLDAsMS4yMy0uNDIsMS41NSwxLjU1LDAsMCwwLC41Ni0uNzksNC43NCw0Ljc0LDAsMCwwLC4wOS0xLjE1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTQ1LjE5LDI0My4zNGgtMi4zN3YtNC41NmE3LjIsNy4yLDAsMCwwLS4xNS0xLjg4LDEuMzcsMS4zNywwLDAsMC0uNDktLjY2LDEuNDYsMS40NiwwLDAsMC0uODItLjIzLDIsMiwwLDAsMC0xLjExLjMzLDEuNzcsMS43NywwLDAsMC0uNjcuOSw3LjcxLDcuNzEsMCwwLDAtLjE4LDJ2NC4wNUgxMzdWMjM0LjRoMi4ydjEuMzFhMy42LDMuNiwwLDAsMSwzLTEuNTIsMy41MSwzLjUxLDAsMCwxLDEuNDMuMjksMi40NywyLjQ3LDAsMCwxLDEsLjcyLDIuNjUsMi42NSwwLDAsMSwuNDYsMSw3LjE5LDcuMTksMCwwLDEsLjEzLDEuNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xNDcuOTQsMjQzLjkzbDIuNy4zM2EuOTIuOTIsMCwwLDAsLjMyLjY1LDEuNzQsMS43NCwwLDAsMCwxLjA2LjI1LDIuODIsMi44MiwwLDAsMCwxLjM5LS4yNywxLjIsMS4yLDAsMCwwLC40Ny0uNiwzLjczLDMuNzMsMCwwLDAsLjExLTEuMDl2LTEuM2EzLjIxLDMuMjEsMCwwLDEtMi42OCwxLjQ0LDMuMywzLjMsMCwwLDEtMi44Ni0xLjUyLDUuMTcsNS4xNywwLDAsMS0uODItMyw0Ljk0LDQuOTQsMCwwLDEsMS4wOC0zLjQ0LDMuNSwzLjUsMCwwLDEsMi42OS0xLjE5LDMuMjgsMy4yOCwwLDAsMSwyLjc0LDEuNDZWMjM0LjRoMi4yMnY4YTguMTEsOC4xMSwwLDAsMS0uMjYsMi4zNiwyLjg1LDIuODUsMCwwLDEtLjc0LDEuMjMsMy4xNywzLjE3LDAsMCwxLTEuMjYuNyw2LjUzLDYuNTMsMCwwLDEtMiwuMjYsNS4xNyw1LjE3LDAsMCwxLTMuMjMtLjc4LDIuNDYsMi40NiwwLDAsMS0uOTUtMkMxNDcuOTMsMjQ0LjE0LDE0Ny45MywyNDQuMDUsMTQ3Ljk0LDI0My45M1ptMi4xMS01LjI0YTMuMjEsMy4yMSwwLDAsMCwuNTYsMi4wOCwxLjY5LDEuNjksMCwwLDAsMS4zNi42NiwxLjg1LDEuODUsMCwwLDAsMS40Ni0uNjgsMi45NCwyLjk0LDAsMCwwLC42LTIsMy4xNSwzLjE1LDAsMCwwLS41Ny0yLjA2QTEuODIsMS44MiwwLDAsMCwxNTIsMjM2YTEuNzMsMS43MywwLDAsMC0xLjQuNjZBMy4wOCwzLjA4LDAsMCwwLDE1MC4wNSwyMzguNjlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xNjMuODksMjQwLjVsMi4zNi4zOWEzLjgxLDMuODEsMCwwLDEtMS40NCwyLDQuMjEsNC4yMSwwLDAsMS0yLjQ1LjY4QTQsNCwwLDAsMSwxNTguOSwyNDJhNS4xLDUuMSwwLDAsMS0uODgtMy4wOCw1LDUsMCwwLDEsMS4xNi0zLjQ5LDMuODQsMy44NCwwLDAsMSwyLjk0LTEuMjYsNCw0LDAsMCwxLDMuMTUsMS4zMiw1Ljg2LDUuODYsMCwwLDEsMS4xMSw0aC01Ljk0YTIuMzgsMi4zOCwwLDAsMCwuNTgsMS42NCwxLjc5LDEuNzksMCwwLDAsMS4zNi41OSwxLjQ0LDEuNDQsMCwwLDAsLjk0LS4zMUExLjg2LDEuODYsMCwwLDAsMTYzLjg5LDI0MC41Wm0uMTQtMi40YTIuMjksMi4yOSwwLDAsMC0uNTQtMS41NiwxLjU5LDEuNTksMCwwLDAtMS4yMy0uNTMsMS42NCwxLjY0LDAsMCwwLTEuMjguNTYsMi4yLDIuMiwwLDAsMC0uNDksMS41M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE3My42OSwyNDMuMzRWMjMxaDRhMTMuOSwxMy45LDAsMCwxLDMsLjE5LDMuMjIsMy4yMiwwLDAsMSwxLjc4LDEuMjEsMy44MSwzLjgxLDAsMCwxLC43MiwyLjQsNCw0LDAsMCwxLS40MiwxLjkyLDMuMjgsMy4yOCwwLDAsMS0xLjA1LDEuMjEsMy41NiwzLjU2LDAsMCwxLTEuMjkuNTksMTQsMTQsMCwwLDEtMi41OS4xOGgtMS42MnY0LjY1Wm0yLjUtMTAuMjZ2My41MWgxLjM2YTYuMzEsNi4zMSwwLDAsMCwyLS4yLDEuNTksMS41OSwwLDAsMCwuNzgtLjYsMS42NywxLjY3LDAsMCwwLC4yOS0xLDEuNjUsMS42NSwwLDAsMC0uNC0xLjEyLDEuNywxLjcsMCwwLDAtMS0uNTQsMTEuMzIsMTEuMzIsMCwwLDAtMS44LS4wOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE4NC44NiwyNDMuMzRWMjMxaDIuMzd2MTIuMzVaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xOTEuMSwyMzcuMTNsLTIuMTUtLjM5YTMuMywzLjMsMCwwLDEsMS4yNS0xLjkyLDQuNTIsNC41MiwwLDAsMSwyLjYzLS42Myw1LjY5LDUuNjksMCwwLDEsMi4zNi4zOCwyLjQsMi40LDAsMCwxLDEuMDksMSw0LjkzLDQuOTMsMCwwLDEsLjMxLDIuMTJsMCwyLjc2YTEwLjIsMTAuMiwwLDAsMCwuMTEsMS43NCw1LDUsMCwwLDAsLjQzLDEuMmgtMi4zNGE2LjA2LDYuMDYsMCwwLDEtLjIzLS42OSwxLjgyLDEuODIsMCwwLDAtLjA5LS4yOCw0LjEyLDQuMTIsMCwwLDEtMS4yOS44OCwzLjY5LDMuNjksMCwwLDEtMS40OC4zLDMuMDUsMy4wNSwwLDAsMS0yLjE4LS43NSwyLjQ5LDIuNDksMCwwLDEtLjc5LTEuOSwyLjU1LDIuNTUsMCwwLDEsLjM2LTEuMzUsMi4zMiwyLjMyLDAsMCwxLDEtLjkxLDcuNTQsNy41NCwwLDAsMSwxLjg4LS41NSwxMy4zNSwxMy4zNSwwLDAsMCwyLjMtLjU4di0uMjRhMS4yLDEuMiwwLDAsMC0uMzQtMSwyLDIsMCwwLDAtMS4yNy0uMjksMS43NywxLjc3LDAsMCwwLTEsLjI0QTEuODIsMS44MiwwLDAsMCwxOTEuMSwyMzcuMTNabTMuMTcsMS45MnEtLjQ3LjE1LTEuNDQuMzZhNC40NSw0LjQ1LDAsMCwwLTEuMjkuNDEsMSwxLDAsMCwwLS40Ny44NCwxLjE2LDEuMTYsMCwwLDAsLjM4Ljg2LDEuMjgsMS4yOCwwLDAsMCwuOTQuMzYsMiwyLDAsMCwwLDEuMjItLjQyLDEuNTEsMS41MSwwLDAsMCwuNTctLjc5LDQuNzQsNC43NCwwLDAsMCwuMDktMS4xNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTIwMywyMzQuNHYxLjg4aC0xLjYydjMuNjFhOC44OSw4Ljg5LDAsMCwwLC4wNSwxLjI4LjUyLjUyLDAsMCwwLC4yMS4zLjcyLjcyLDAsMCwwLC40LjExLDMsMywwLDAsMCwuOTUtLjIybC4yLDEuODNhNC42Miw0LjYyLDAsMCwxLTEuODcuMzYsMywzLDAsMCwxLTEuMTUtLjIyLDEuNzEsMS43MSwwLDAsMS0uNzUtLjU1LDIuMjEsMi4yMSwwLDAsMS0uMzQtLjkzLDExLjczLDExLjczLDAsMCwxLS4wNy0xLjY2di0zLjkxSDE5OFYyMzQuNGgxLjA5di0xLjc4bDIuMzctMS4zOHYzLjE2WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjAzLjY2LDIzNC40SDIwNXYtLjY4YTQuNDYsNC40NiwwLDAsMSwuMjQtMS42OCwyLDIsMCwwLDEsLjg5LS45MSwzLjQyLDMuNDIsMCwwLDEsMS42My0uMzUsNi40LDYuNCwwLDAsMSwyLC4zMWwtLjMyLDEuNjVhNC43Miw0LjcyLDAsMCwwLTEuMDktLjE0LDEsMSwwLDAsMC0uNzQuMjQsMS40LDEuNCwwLDAsMC0uMjIuOTN2LjYzaDEuNzd2MS44NmgtMS43N3Y3LjA4SDIwNXYtNy4wOGgtMS4zMVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTIwOS42OCwyMzguNzRhNC44Myw0LjgzLDAsMCwxLC41OC0yLjI4LDQsNCwwLDAsMSwxLjY1LTEuNjgsNC44NSw0Ljg1LDAsMCwxLDIuMzgtLjU5LDQuNDgsNC40OCwwLDAsMSwzLjMzLDEuMzIsNSw1LDAsMCwxLDAsNi43LDQuNDIsNC40MiwwLDAsMS0zLjMsMS4zNEE1LjE3LDUuMTcsMCwwLDEsMjEyLDI0M2EzLjc4LDMuNzgsMCwwLDEtMS43LTEuNjNBNS40Miw1LjQyLDAsMCwxLDIwOS42OCwyMzguNzRabTIuNDMuMTNhMywzLDAsMCwwLC42MywyLDIuMDYsMi4wNiwwLDAsMCwzLjExLDAsMywzLDAsMCwwLC42My0yLjA2LDMsMywwLDAsMC0uNjMtMiwyLjA2LDIuMDYsMCwwLDAtMy4xMSwwQTMsMywwLDAsMCwyMTIuMTEsMjM4Ljg3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjIyLjYsMjQzLjM0aC0yLjM3VjIzNC40aDIuMnYxLjI3YTMuNzYsMy43NiwwLDAsMSwxLTEuMTksMS44OCwxLjg4LDAsMCwxLDEtLjI5LDMsMywwLDAsMSwxLjU2LjQ1bC0uNzQsMi4wN2EyLjA3LDIuMDcsMCwwLDAtMS4xMS0uMzksMS4zMiwxLjMyLDAsMCwwLS44NC4yNywxLjkxLDEuOTEsMCwwLDAtLjU1LDEsMTQuNDMsMTQuNDMsMCwwLDAtLjE5LDNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yMjYuODgsMjM0LjRoMi4xOHYxLjIyYTMuNTEsMy41MSwwLDAsMSwyLjc5LTEuNDMsMywzLDAsMCwxLDEuNDkuMzYsMi42OCwyLjY4LDAsMCwxLDEsMS4wNywzLjkzLDMuOTMsMCwwLDEsMS4yNy0xLjA3LDMuMDYsMy4wNiwwLDAsMSwxLjQ2LS4zNiwzLjE5LDMuMTksMCwwLDEsMS42Ni40MSwyLjM1LDIuMzUsMCwwLDEsMSwxLjE3LDQuOTEsNC45MSwwLDAsMSwuMjUsMS44NXY1LjcyaC0yLjM3di01LjExYTMuODcsMy44NywwLDAsMC0uMjQtMS43MiwxLjEyLDEuMTIsMCwwLDAtMS0uNSwxLjYyLDEuNjIsMCwwLDAtLjk0LjMsMS42OSwxLjY5LDAsMCwwLS42My44OSw2LjM0LDYuMzQsMCwwLDAtLjIsMS44NXY0LjI5aC0yLjM2di00LjlhNi40LDYuNCwwLDAsMC0uMTMtMS42OCwxLDEsMCwwLDAtLjM5LS41NywxLjI4LDEuMjgsMCwwLDAtLjcyLS4xOCwxLjY5LDEuNjksMCwwLDAtMSwuMjksMS42LDEuNiwwLDAsMC0uNjIuODUsNi4yMyw2LjIzLDAsMCwwLS4xOSwxLjg1djQuMzRoLTIuMzdaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yNDkuNTksMjQzLjM0VjIzMWg4LjQ3djIuMDloLTZWMjM2aDUuMTZ2Mi4wOWgtNS4xNnY1LjI0WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjU5Ljg5LDIzOC43NGE1LDUsMCwwLDEsLjU4LTIuMjgsNCw0LDAsMCwxLDEuNjUtMS42OCw0Ljg4LDQuODgsMCwwLDEsMi4zOC0uNTksNC40NSw0LjQ1LDAsMCwxLDMuMzMsMS4zMiw1LDUsMCwwLDEsMCw2LjcsNC40Niw0LjQ2LDAsMCwxLTMuMywxLjM0LDUuMjQsNS4yNCwwLDAsMS0yLjM1LS41NiwzLjgzLDMuODMsMCwwLDEtMS43LTEuNjNBNS41NCw1LjU0LDAsMCwxLDI1OS44OSwyMzguNzRabTIuNDMuMTNhMywzLDAsMCwwLC42MywyLDIsMiwwLDAsMCwxLjU2LjcxLDIsMiwwLDAsMCwxLjU1LS43MSwzLDMsMCwwLDAsLjYzLTIuMDYsMywzLDAsMCwwLS42My0yLDIsMiwwLDAsMC0xLjU1LS43MSwyLDIsMCwwLDAtMS41Ni43MUEzLDMsMCwwLDAsMjYyLjMyLDIzOC44N1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTI3Mi43LDI0My4zNGgtMi4zN1YyMzQuNGgyLjJ2MS4yN2EzLjg5LDMuODksMCwwLDEsMS0xLjE5LDEuODcsMS44NywwLDAsMSwxLS4yOSwzLDMsMCwwLDEsMS41Ni40NWwtLjczLDIuMDdhMi4wOCwyLjA4LDAsMCwwLTEuMTItLjM5LDEuMzIsMS4zMiwwLDAsMC0uODQuMjcsMS44NCwxLjg0LDAsMCwwLS41NCwxLDE0LjE5LDE0LjE5LDAsMCwwLS4yLDNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yOTMuMzcsMjQzLjM0aC0yLjcxbC0xLjA4LTIuOGgtNC45NGwtMSwyLjhIMjgxTDI4NS43OSwyMzFoMi42M1ptLTQuNTktNC44OC0xLjctNC41OS0xLjY3LDQuNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yOTQuMTMsMjQzLjM0VjIzMWgyLjM3djEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjk4LjcxLDI0My4zNFYyMzFoMi4zN3YxMi4zNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjwvc3ZnPg==" alt="NDID" />
+      <h1>How an AS manually creates &amp; signs a YourData consent token</h1>
+      <span class="badge">JWT · same format as createJWT</span>
+    </header>
+    <nav>
+      <a href="#when">1. When</a>
+      <a href="#overview">2. Overview</a>
+      <a href="#key">3. Key info</a>
+      <a href="#header">4. Header</a>
+      <a href="#payload">5. Payload</a>
+      <a href="#sign">6. Sign</a>
+      <a href="#assemble">7. Assemble</a>
+      <a href="#option2">8. Option 2: re-sign</a>
+      <a href="#builder">9. Try it</a>
+      <a href="#verify">10. How NDID verifies</a>
+      <a href="#code">11. Reference code</a>
+      <a href="#checklist">12. Checklist</a>
+    </nav>
+
+    <main>
+      <section id="when">
+        <h2>1. When an AS has to build the token by hand</h2>
+        <p>
+          Normally the AS calls <code>POST /v7/yourdata/utility/token</code> and the NDID API
+          builds and signs the token for it (<code>createSignedToken</code> →
+          <code>createJWT</code>). An AS has to do the same work itself when that endpoint isn't
+          available for the node that must sign. The main case is a CHECKED AS behind the ITMX
+          proxy: the token must be signed with the child node's key (e.g.
+          <code>itmx_child_bank_a</code>, Key #2), and that key sits in the AS's own HSM.
+        </p>
+        <div class="callout">
+          <b>The rule:</b> the token must have the same format as what
+          <code>createJWT</code> produces, because the receiving AS node verifies it with the
+          same code at request-data: <code>parseJWT</code> →
+          <code>getNodeSigningPubKey(nodeId, payload.as_node_signing_key_version)</code> →
+          <code>verifySignature</code> → <code>validateAuthorization</code>.
+        </div>
+        <p>There are two ways to get there:</p>
+        <ul>
+          <li><b>Option 1 — build it from scratch</b> (sections 3–7): the AS builds the header and payload itself and signs with the child key.</li>
+          <li><b>Option 2 — re-sign a token from the direct node</b> (<a href="#option2">section 8</a>): the AS calls <code>/utility/token</code> on its own direct node (e.g. <code>as_bank_a</code>) to build the token, then changes the key version and re-signs it with the child key.</li>
+        </ul>
+        <p class="src">
+          Sources: <code>api/main-server/src/core/yourdata/index.js</code> (createSignedToken),
+          <code>api/main-server/src/utils/jwt.js</code> (createJWT / parseJWT),
+          <code>api/main-server/src/utils/crypto.js</code> (algorithms, ECDSA conversion),
+          <code>api/main-server/src/core/yourdata/as/message_handlers.js</code> (verification),
+          <code>api/main-server/src/core/yourdata/authorization_token.js</code>
+          (validateAuthorization).
+        </p>
+      </section>
+
+      <section id="overview">
+        <h2>2. Overview (option 1: build from scratch)</h2>
+        <div class="pipeline">
+          <div class="pipe"><b>Know your signing key</b><span class="who">algorithm + version (AS's own HSM key)</span></div>
+          <div class="pipe"><b>Check token rules</b><span class="who">expiry vs usage_type</span></div>
+          <div class="pipe"><b>Build header</b><span class="who">{alg, typ: "JWT"}</span></div>
+          <div class="pipe"><b>Build payload</b><span class="who">token_id, fields, key version, issue_datetime</span></div>
+          <div class="pipe"><b>Signing input</b><span class="who">b64url(header) . b64url(payload)</span></div>
+          <div class="pipe hsm"><b>Sign in HSM</b><span class="who">node signing key (not master key)</span></div>
+          <div class="pipe"><b>Encode signature</b><span class="who">ECDSA: DER → r‖s, then b64url</span></div>
+          <div class="pipe"><b>Assemble</b><span class="who">input + "." + b64url(sig)</span></div>
+        </div>
+        <div class="token-anatomy">
+          <span class="t-h">eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9</span><span class="t-dot">.</span><span class="t-p">eyJ0b2tlbl9pZCI6IjNmMmE5…</span><span class="t-dot">.</span><span class="t-s">q7Xk0tX9…(64 raw bytes for ES256)…</span>
+        </div>
+        <div class="legend">
+          <span class="t-h">header (base64url JSON)</span>
+          <span class="t-p">payload (base64url JSON)</span>
+          <span class="t-s">signature (base64url bytes)</span>
+        </div>
+      </section>
+
+      <section id="key">
+        <h2>3. Step 1 — Know which key you sign with</h2>
+        <p>
+          No API call is needed. The AS owns the signing key in its HSM, so it already knows the
+          two values the token needs:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Value</th><th>Used for</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><td>Key <b>algorithm</b></td><td>Picks the JWT header <code>alg</code> (Step 2)</td><td><code>ECDSA_SHA_256</code> → <code>ES256</code></td></tr>
+              <tr><td>Key <b>version</b></td><td>Written into <code>as_node_signing_key_version</code> (Step 3)</td><td><code>3</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul>
+          <li>The version is the on-chain version of the node's <b>signing</b> key: the one assigned when the AS registered or last updated that key on NDID. Track it together with the HSM key, so the version you write is always the version of the key you sign with.</li>
+          <li>Sign with the node's normal <b>signing key</b>: the same key you use for everyday NDID messages (behind your <code>sign_url</code>). Do <b>not</b> use the signing master key (<code>master_sign_url</code>); the verifier only checks against the signing key.</li>
+          <li>The key belongs to the node in <code>as_node_id</code>. For a CHECKED child node that's the child node (e.g. <code>itmx_child_bank_a</code>) and its Key #2, not the direct node's Key #1.</li>
+          <li>After a key rotation, switch the HSM key and the version at the same time. Old key versions stay on chain (marked inactive), and the verifier looks the key up by version without checking <code>active</code>. So tokens already issued with the old version keep verifying after the rotation.</li>
+        </ul>
+      </section>
+
+      <section id="header">
+        <h2>4. Step 2 — Build the header</h2>
+        <p>
+          <code>createJWT</code> writes the header as <code>{"alg": …, "typ": "JWT"}</code>; use
+          the same. The verifier only reads <code>alg</code>.
+          <code>alg</code> comes from the node key's <code>algorithm</code> via
+          <code>signingAlgorithmMap</code>:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key <code>algorithm</code> (on-chain)</th><th>JWT <code>alg</code></th><th>Hash</th><th>Signature bytes in the JWT</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>RSASSA_PKCS1_V1_5_SHA_256</code></td><td><code>RS256</code></td><td>SHA-256</td><td>raw RSA signature</td></tr>
+              <tr><td><code>RSASSA_PKCS1_V1_5_SHA_384</code></td><td><code>RS384</code></td><td>SHA-384</td><td>raw RSA signature</td></tr>
+              <tr><td><code>RSASSA_PKCS1_V1_5_SHA_512</code></td><td><code>RS512</code></td><td>SHA-512</td><td>raw RSA signature</td></tr>
+              <tr><td><code>RSASSA_PSS_SHA_256</code></td><td><code>PS256</code></td><td>SHA-256</td><td>raw RSA-PSS signature</td></tr>
+              <tr><td><code>RSASSA_PSS_SHA_384</code></td><td><code>PS384</code></td><td>SHA-384</td><td>raw RSA-PSS signature</td></tr>
+              <tr><td><code>RSASSA_PSS_SHA_512</code></td><td><code>PS512</code></td><td>SHA-512</td><td>raw RSA-PSS signature</td></tr>
+              <tr><td><code>ECDSA_SHA_256</code> (P-256)</td><td><code>ES256</code></td><td>SHA-256</td><td><b>r‖s, 64 bytes</b> (not DER)</td></tr>
+              <tr><td><code>ECDSA_SHA_384</code> (P-384)</td><td><code>ES384</code></td><td>SHA-384</td><td><b>r‖s, 96 bytes</b> (not DER)</td></tr>
+              <tr><td><code>Ed25519</code></td><td><code>EdDSA</code></td><td>none (pure Ed25519)</td><td>64-byte Ed25519 signature</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="src">
+          These nine are all the signing algorithms NDID supports. The algorithm is fixed by the
+          key registered on chain for the node, so read it from your key; you can't pick a
+          different one per token. Key rules when registering or updating a signing key: RSA
+          keys must be at least 2048 bits; <code>ECDSA_SHA_256</code> needs a P-256
+          (prime256v1) key and <code>ECDSA_SHA_384</code> a P-384 key (other curves, such as
+          secp256k1, are rejected by the blockchain).
+        </p>
+        <div class="callout warn">
+          The header <code>alg</code> matters at verification. <code>parseJWT</code> uses it to
+          decide whether to convert the signature from r‖s back to DER. A wrong
+          <code>alg</code> on an ECDSA key makes verification fail, even if the signature itself
+          is correct.
+        </div>
+      </section>
+
+      <section id="payload">
+        <h2>5. Step 3 — Build the payload</h2>
+        <p><code>createSignedToken</code> builds the payload like this:</p>
+        <pre><code>payloadToSign = {
+  token_id: uuidv4(),                              // 1. new UUID, first key
+  ...payload,                                      // 2. the token fields (same as the /utility/token body)
+  as_node_signing_key_version: publicKey.version,  // 3. version of the key you sign with (Step 1)
+};
+if (payload.issue_datetime == null) {
+  payloadToSign.issue_datetime = nowUnixSeconds;   // 4. unix SECONDS, last key
+}</code></pre>
+        <p>Rules it checks before signing (do the same, or the token can't be used):</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Rule</th><th>NDID error if broken</th></tr></thead>
+            <tbody>
+              <tr><td><code>expiration_datetime</code> &gt; now (unix seconds)</td><td><code>TOKEN_EXPIRATION_TIME_MUST_BE_LATER_THAN_CURRENT_TIME</code></td></tr>
+              <tr><td><code>expiration_datetime</code> &gt; <code>issue_datetime</code></td><td><code>TOKEN_EXPIRATION_TIME_MUST_BE_LATER_THAN_ISSUE_TIME</code></td></tr>
+              <tr><td><code>usage_type = continuous_no_expire</code> → no <code>expiration_datetime</code></td><td><code>TOKEN_MUST_NOT_HAVE_EXPIRATION_TIME</code></td></tr>
+              <tr><td>any other <code>usage_type</code> → <code>expiration_datetime</code> required</td><td><code>TOKEN_MUST_HAVE_EXPIRATION_TIME</code></td></tr>
+              <tr><td><code>requester_node_id</code> and <code>as_node_id</code> present</td><td>schema validation</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Example payload (complete-consent, <code>one_time</code>)</h3>
+        <pre><code>{
+  "token_id": "3f2a9c1e-6b7d-4e8a-9f10-2c3d4e5f6a7b",
+  "requester_node_id": "rp1",
+  "as_node_id": "itmx_child_bank_a",
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "source_request_id_list": ["req-pre-xxxx", "req-cc-deposit-as1"],
+  "token_objective": "เพื่อการพิจารณาให้สินเชื่อ",
+  "usage_type": "one_time",
+  "expiration_datetime": 1794441600,
+  "validate_identifier": true,
+  "validate_service_id": true,
+  "validate_service_extension": true,
+  "service_id_list": [
+    { "service_id": "900.deposit_transactions_basic_001", "service_version": "v1", "service_extension": [] }
+  ],
+  "sub_identity_list": [
+    { "namespace": "account_id", "identifier": "1234561234", "visible_identifier": "1234561234",
+      "identifier_extension": "{\"accountSubType\":\"CURRENT\",...}" }
+  ],
+  "as_node_signing_key_version": 3,
+  "issue_datetime": 1794355200
+}</code></pre>
+        <div class="callout">
+          Key order and whitespace don't have to match NDID exactly. The verifier checks the
+          signature over the base64url strings exactly as you sent them; it never
+          re-serializes the JSON. What matters is that you sign the <b>same bytes</b> you put in
+          the token. Keep the order above anyway so tokens look the same across members.
+        </div>
+        <p>
+          Times are <b>unix seconds</b>, not milliseconds. <code>validateAuthorization</code>
+          multiplies <code>expiration_datetime</code> by 1000 before comparing it to
+          <code>Date.now()</code>.
+        </p>
+      </section>
+
+      <section id="sign">
+        <h2>6. Step 4 — Build the signing input and sign it</h2>
+        <pre><code>encodedHeader  = base64url( UTF-8( JSON.stringify(header)  ) )   // no "=" padding
+encodedPayload = base64url( UTF-8( JSON.stringify(payload) ) )
+signingInput   = encodedHeader + "." + encodedPayload             // ASCII string
+
+signature      = HSM.sign(nodeSigningKey[version], algorithm, signingInput)</code></pre>
+        <ul>
+          <li><b>UTF-8:</b> the payload often has Thai text (<code>token_objective</code>). Encode the JSON string as UTF-8 bytes before base64url. Don't use <code>btoa()</code> on the raw string.</li>
+          <li><b>What the HSM signs:</b> the signing input bytes, hashed with the algorithm's hash (SHA-256 for RS256/PS256/ES256, SHA-384 for ES384, and so on). If your HSM takes a pre-computed digest, give it that hash of the signing input, e.g. <code>SHA-256(signingInput)</code>. NDID's external crypto service gets both: <code>request_message</code> (base64 of the signing input) and <code>request_message_hash</code> (base64 of the hash).</li>
+          <li><b>RSA PKCS#1 v1.5 with a raw digest:</b> a "raw" RSA mechanism (e.g. PKCS#11 <code>CKM_RSA_PKCS</code>) needs the digest wrapped in the SHA-256 <code>DigestInfo</code> prefix first. A combined mechanism such as <code>CKM_SHA256_RSA_PKCS</code> takes the signing input and does it for you.</li>
+          <li><b>Ed25519:</b> sign the signing input bytes directly; there is no pre-hash.</li>
+          <li><b>RSA-PSS:</b> MGF1 with the same hash. NDID verifies with salt length "auto", so the standard salt length (= hash length, 32 bytes for PS256) works.</li>
+        </ul>
+      </section>
+
+      <section id="assemble">
+        <h2>7. Step 5 — Encode the signature and assemble the token</h2>
+        <pre><code>if (alg is ES256 or ES384) {
+  // OpenSSL, Java, Node crypto.sign() and NDID's sign_url return ASN.1 DER:
+  //   30 len 02 lenR R 02 lenS S
+  // JWT needs IEEE P1363: R and S, each left-padded to 32 (P-256) or 48 (P-384) bytes
+  jwtSig = derToP1363(signature, size)   // same as convertEcdsaASN1SigToIEEEP1363Sig
+  // PKCS#11 CKM_ECDSA already returns R||S: then use it as is (check the length)
+} else {
+  jwtSig = signature                     // RSA / Ed25519: use as is
+}
+
+token = signingInput + "." + base64url(jwtSig)</code></pre>
+        <p>
+          Then send the tokens to the RP as the AS data of the complete-consent request:
+        </p>
+        <pre><code>POST /v7/yourdata/as/data
+{
+  "request_id": "req-cc-deposit-as1",
+  "data": "[\"&lt;consent_token_JWT_1&gt;\",\"&lt;consent_token_JWT_2&gt;\"]"
+}</code></pre>
+      </section>
+
+      <section id="option2">
+        <h2>8. Option 2 — Build on the direct node, then re-sign with the child key</h2>
+        <p>
+          Instead of building the payload yourself, call <code>POST /v7/yourdata/utility/token</code>
+          on the AS's own <b>direct node</b> (e.g. <code>as_bank_a</code>). NDID then checks the
+          token rules and fills in <code>token_id</code> and <code>issue_datetime</code> for you.
+          But the direct node signs with <b>its own</b> key (Key #1) and writes <b>its own</b>
+          key version. The child node would reject that token, so the AS changes the key version
+          and re-signs the token with the child node's Key #2.
+        </p>
+        <div class="pipeline">
+          <div class="pipe"><b>Call /utility/token on the direct node</b><span class="who">as_node_id = child node</span></div>
+          <div class="pipe"><b>Split the token</b><span class="who">keep the payload; drop the header &amp; signature</span></div>
+          <div class="pipe"><b>Change the key version</b><span class="who">as_node_signing_key_version = child key version</span></div>
+          <div class="pipe"><b>New header</b><span class="who">alg from the child key algorithm</span></div>
+          <div class="pipe hsm"><b>Re-sign in HSM</b><span class="who">child node signing key (Key #2)</span></div>
+          <div class="pipe"><b>Assemble</b><span class="who">same as Step 5</span></div>
+        </div>
+
+        <h3>a. Create the token on the direct node</h3>
+        <pre><code>POST {as_bank_a API}/v7/yourdata/utility/token
+{
+  "requester_node_id": "rp1",
+  "as_node_id": "itmx_child_bank_a",        ← the CHILD node, not as_bank_a
+  "namespace": "citizen_id",
+  "identifier": "1234567890123",
+  "source_request_id_list": ["req-pre-xxxx", "req-cc-deposit-as1"],
+  "usage_type": "one_time",
+  "expiration_datetime": 1794441600,
+  ...
+}
+
+200 OK
+{ "token": "eyJhbGciOiJSUzI1NiIs….eyJ0b2tlbl9pZCI6….&lt;signed with as_bank_a Key #1&gt;" }</code></pre>
+        <p>
+          The direct node accepts <code>as_node_id = itmx_child_bank_a</code>. On a non-proxy
+          node, <code>createSignedToken</code> always signs with the node's own key
+          (<code>nodeId = config.nodeId</code>) and copies <code>as_node_id</code> into the
+          payload without checking it.
+        </p>
+
+        <h3>b. What to keep and what to change</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Part</th><th>Token from the direct node</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td>Header <code>alg</code></td><td>From <code>as_bank_a</code>'s key algorithm</td><td><b>Replace</b> with the alg of the child key (they can differ, e.g. RS256 vs ES256)</td></tr>
+              <tr><td><code>token_id</code>, <code>issue_datetime</code>, all token fields</td><td>Set by NDID / your request</td><td>Keep as is</td></tr>
+              <tr><td><code>as_node_id</code></td><td><code>itmx_child_bank_a</code> (as sent)</td><td>Keep. Check that it really is the child node</td></tr>
+              <tr><td><code>as_node_signing_key_version</code></td><td><code>as_bank_a</code>'s key version (Key #1)</td><td><b>Replace</b> with the child key version (Key #2)</td></tr>
+              <tr><td>Signature</td><td>Made with Key #1</td><td><b>Discard</b>. Re-sign with Key #2</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>c. Re-sign</h3>
+<pre><code>// Helpers ALG, b64url, hsmSign, derToP1363: see the reference implementation (section 11)
+// childKey = { algorithm, version } of the child node's signing key (Key #2)
+async function resignForChildNode({ directToken, childNodeId, childKey, privateKeyPem }) {
+  const a = ALG[childKey.algorithm];
+  const [, encodedPayload] = directToken.split('.');            // drop header + Key #1 signature
+  const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+
+  if (payload.as_node_id !== childNodeId) throw new Error('as_node_id is not the child node');
+
+  payload.as_node_signing_key_version = childKey.version;      // Key #1 version → Key #2 version
+  const header = { alg: a.jwt, typ: 'JWT' };                   // alg of the child key
+
+  const signingInput =
+    b64url(Buffer.from(JSON.stringify(header), 'utf8')) + '.' +
+    b64url(Buffer.from(JSON.stringify(payload), 'utf8'));
+
+  let sig = await hsmSign({
+    algorithm: childKey.algorithm,
+    keyVersion: childKey.version,
+    message: Buffer.from(signingInput),
+    privateKeyPem,
+  });
+  if (a.ecSize) sig = derToP1363(sig, a.ecSize);
+
+  return signingInput + '.' + b64url(sig);
+}</code></pre>
+
+        <div class="callout warn">
+          <b>Things to watch</b>
+          <ul>
+            <li>Changing only the version and keeping the old signature doesn't work. The signature covers the payload, so the child node rejects it with <code>INVALID_SIGNATURE</code>. Always re-sign.</li>
+            <li>Never send the direct node's token to the RP. It's signed with Key #1 and fails at the child node.</li>
+            <li>This relies on the direct node <b>not</b> checking that <code>as_node_id</code> is itself. If NDID adds that check to <code>createSignedToken</code> later, this option stops working, and option 1 still works.</li>
+            <li>The expiry rules were checked by the direct node at creation time. Re-sign right away, so the token isn't close to expiring when it reaches the RP.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="builder">
+        <h2>9. Try it — build and verify a token in your browser</h2>
+        <p class="muted">
+          This uses a throwaway key generated in your browser with WebCrypto, standing in for
+          the HSM. Nothing is sent anywhere. It follows the same steps as above and then
+          verifies the token the way the receiving AS node does. Open the file in a recent
+          Chrome, Edge, Firefox or Safari; Ed25519 needs a recent version.
+        </p>
+        <div class="builder">
+          <div>
+            <div class="row">
+              <div>
+                <label for="alg">Node key algorithm</label>
+                <select id="alg">
+                  <option value="ECDSA_SHA_256">ECDSA_SHA_256 → ES256</option>
+                  <option value="ECDSA_SHA_384">ECDSA_SHA_384 → ES384</option>
+                  <option value="RSASSA_PKCS1_V1_5_SHA_256">RSASSA_PKCS1_V1_5_SHA_256 → RS256</option>
+                  <option value="RSASSA_PSS_SHA_256">RSASSA_PSS_SHA_256 → PS256</option>
+                  <option value="Ed25519">Ed25519 → EdDSA</option>
+                </select>
+              </div>
+              <div>
+                <label for="ver">Key version (from Step 1)</label>
+                <input id="ver" type="number" min="1" value="3" />
+              </div>
+            </div>
+            <label for="body">Token fields (same as the <code>/utility/token</code> body)</label>
+            <textarea id="body" spellcheck="false"></textarea>
+            <div class="btns">
+              <button id="build">Build &amp; sign</button>
+              <button id="tamper" class="secondary" disabled>Tamper with payload</button>
+              <button id="reset" class="secondary">Reset example</button>
+            </div>
+          </div>
+          <div id="result">
+            <p class="empty">Click “Build &amp; sign” to see each stage.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="verify">
+        <h2>10. How the receiving AS node verifies it (request-data)</h2>
+        <p>
+          <b>On the RP's node, first.</b> When the RP creates the request
+          (<code>rp/create_request.js</code>), its node runs <code>parseJWT</code> and
+          <code>validateAuthorization</code> (expiry, <code>requester_node_id</code>,
+          <code>as_node_id</code>, identifier, service), but <b>not</b> the signature check. A
+          token that fails these checks is rejected right away on the RP's API call.
+        </p>
+        <p>
+          <b>Then on the receiving AS node.</b> <code>processDataRequest</code> in
+          <code>as/message_handlers.js</code> runs:
+        </p>
+        <ol>
+          <li><code>parseJWT(authorization)</code>: split into 3 parts, base64url-decode the header and payload, and convert an ES* signature from r‖s back to DER.</li>
+          <li><code>getNodeSigningPubKey(nodeId, payload.as_node_signing_key_version)</code>: fetch the public key of <b>this node</b> at the version written in the token. If that version doesn't exist for this node, the lookup returns <code>null</code> and processing fails with an error (there's no dedicated error code).</li>
+          <li><code>verifySignature(signingPublicKey.algorithm, signature, public_key, encodedHeader + "." + encodedPayload)</code> → <code>INVALID_SIGNATURE</code> if it fails.</li>
+          <li>Requester node checks: the RP node exists, is active, and has YourData domain permission. If not, the request is only logged and dropped.</li>
+          <li>Service checks: the service exists, is enabled, and supports the namespace. Its <code>supported_authorization</code> must include <code>token_&lt;usage_type&gt;</code>. If not, the AS's auto error response (if configured) is sent.</li>
+          <li><code>validateAuthorization</code>:
+            <ul>
+              <li>not expired (skipped for <code>continuous_no_expire</code>) → <code>TOKEN_EXPIRED</code></li>
+              <li><code>requester_node_id</code> = the requesting RP → <code>TOKEN_REQUESTER_NODE_ID_MISMATCH</code></li>
+              <li><code>as_node_id</code> = this AS node → <code>TOKEN_AS_NODE_ID_MISMATCH</code></li>
+              <li>if <code>validate_identifier</code>: namespace / identifier match → <code>TOKEN_NAMESPACE_MISMATCH</code> / <code>TOKEN_IDENTIFIER_MISMATCH</code></li>
+              <li>if <code>validate_service_id</code>: requested service is in <code>service_id_list</code> → <code>REQUESTED_SERVICE_ID_NOT_FOUND_IN_TOKEN</code></li>
+              <li>if <code>validate_service_extension</code>: requested extensions ⊆ token's → <code>REQUESTED_SERVICE_EXTENSION_NOT_FOUND_IN_TOKEN</code></li>
+            </ul>
+          </li>
+        </ol>
+        <div class="callout warn">
+          Steps 2 and 3 are why the key must match: the token is verified against the key of
+          the node that <b>receives</b> the data request, at the version in the payload. So
+          <code>as_node_id</code>, the signing key, and <code>as_node_signing_key_version</code>
+          must all belong to the same node.
+        </div>
+      </section>
+
+      <section id="code">
+        <h2>11. Reference implementation (Node.js, no extra dependencies)</h2>
+        <p class="muted">
+          Replace <code>hsmSign()</code> with your HSM / crypto service call. The local version
+          is for testing with a PEM key.
+        </p>
+<pre><code>const crypto = require('crypto');
+
+const ALG = {
+  RSASSA_PKCS1_V1_5_SHA_256: { jwt: 'RS256', hash: 'sha256' },
+  RSASSA_PKCS1_V1_5_SHA_384: { jwt: 'RS384', hash: 'sha384' },
+  RSASSA_PKCS1_V1_5_SHA_512: { jwt: 'RS512', hash: 'sha512' },
+  RSASSA_PSS_SHA_256: { jwt: 'PS256', hash: 'sha256', pss: true },
+  RSASSA_PSS_SHA_384: { jwt: 'PS384', hash: 'sha384', pss: true },
+  RSASSA_PSS_SHA_512: { jwt: 'PS512', hash: 'sha512', pss: true },
+  ECDSA_SHA_256: { jwt: 'ES256', hash: 'sha256', ecSize: 32 },
+  ECDSA_SHA_384: { jwt: 'ES384', hash: 'sha384', ecSize: 48 },
+  Ed25519: { jwt: 'EdDSA', hash: null },
+};
+
+const b64url = (buf) => Buffer.from(buf).toString('base64url'); // no padding
+
+// ASN.1 DER ECDSA signature -> IEEE P1363 (r||s)
+function derToP1363(der, size) {
+  let i = 2;                       // skip 0x30 + length (short form for P-256/P-384)
+  if (der[1] & 0x80) i += der[1] & 0x7f;
+  const readInt = () => {
+    if (der[i++] !== 0x02) throw new Error('bad DER');
+    const len = der[i++];
+    let v = der.subarray(i, i + len);
+    i += len;
+    while (v.length > size && v[0] === 0) v = v.subarray(1); // drop sign byte
+    if (v.length > size) throw new Error('bad integer length');
+    return Buffer.concat([Buffer.alloc(size - v.length), v]);
+  };
+  return Buffer.concat([readInt(), readInt()]);
+}
+
+// Stand-in for the HSM. Returns DER for ECDSA, like NDID's sign_url and OpenSSL.
+// (If your HSM returns raw r||s, e.g. PKCS#11 CKM_ECDSA, skip derToP1363.)
+async function hsmSign({ algorithm, keyVersion, message, privateKeyPem }) {
+  const a = ALG[algorithm];
+  if (algorithm === 'Ed25519') return crypto.sign(null, message, privateKeyPem);
+  return crypto.sign(a.hash, message, {
+    key: privateKeyPem,
+    ...(a.pss && { padding: crypto.constants.RSA_PKCS1_PSS_PADDING,
+                   saltLength: crypto.constants.RSA_PSS_SALTLEN_DIGEST }),
+  });
+}
+
+// signingKey = { algorithm, version } of the AS's own HSM signing key
+//              (public_key only needed for the optional self-check below)
+async function createConsentToken({ signingKey, fields, privateKeyPem }) {
+  const a = ALG[signingKey.algorithm];
+  if (!a) throw new Error('unsupported algorithm ' + signingKey.algorithm);
+
+  // --- same rules as createSignedToken ---
+  const now = Math.floor(Date.now() / 1000);
+  if (!fields.requester_node_id || !fields.as_node_id) throw new Error('missing node id');
+  if (fields.usage_type === 'continuous_no_expire') {
+    if (fields.expiration_datetime != null) throw new Error('TOKEN_MUST_NOT_HAVE_EXPIRATION_TIME');
+  } else {
+    if (fields.expiration_datetime == null) throw new Error('TOKEN_MUST_HAVE_EXPIRATION_TIME');
+    if (fields.expiration_datetime &lt;= now)
+      throw new Error('TOKEN_EXPIRATION_TIME_MUST_BE_LATER_THAN_CURRENT_TIME');
+  }
+  if (fields.issue_datetime != null &amp;&amp; fields.expiration_datetime != null &amp;&amp;
+      fields.issue_datetime >= fields.expiration_datetime)
+    throw new Error('TOKEN_EXPIRATION_TIME_MUST_BE_LATER_THAN_ISSUE_TIME');
+
+  // --- payload, same order as createSignedToken ---
+  const { token_id, as_node_signing_key_version, ...rest } = fields; // server-generated
+  const payload = {
+    token_id: crypto.randomUUID(),
+    ...rest,
+    as_node_signing_key_version: signingKey.version,
+  };
+  if (rest.issue_datetime == null) payload.issue_datetime = now;
+
+  // --- header + signing input ---
+  const header = { alg: a.jwt, typ: 'JWT' };
+  const signingInput =
+    b64url(Buffer.from(JSON.stringify(header), 'utf8')) + '.' +
+    b64url(Buffer.from(JSON.stringify(payload), 'utf8'));
+
+  // --- sign with the node signing key (NOT the master key) ---
+  let sig = await hsmSign({
+    algorithm: signingKey.algorithm,
+    keyVersion: signingKey.version,
+    message: Buffer.from(signingInput, 'utf8'),
+    privateKeyPem,
+  });
+  if (a.ecSize) sig = derToP1363(sig, a.ecSize);
+
+  return signingInput + '.' + b64url(sig);
+}
+
+// Self-check, same as the receiving AS node (parseJWT + verifySignature)
+function verifyLikeNdid(token, signingKey) {
+  const [h, p, s] = token.split('.');
+  const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
+  const a = ALG[signingKey.algorithm];
+  if (header.alg !== a.jwt) return false;
+  const sig = Buffer.from(s, 'base64url');
+  const msg = Buffer.from(h + '.' + p, 'utf8');
+  if (signingKey.algorithm === 'Ed25519')
+    return crypto.verify(null, msg, signingKey.public_key, sig);
+  return crypto.verify(a.hash, msg, {
+    key: signingKey.public_key,
+    ...(a.ecSize &amp;&amp; { dsaEncoding: 'ieee-p1363' }),
+    ...(a.pss &amp;&amp; { padding: crypto.constants.RSA_PKCS1_PSS_PADDING,
+                   saltLength: crypto.constants.RSA_PSS_SALTLEN_AUTO }),
+  }, sig);
+}</code></pre>
+      </section>
+
+      <section id="checklist">
+        <h2>12. Checklist &amp; common mistakes</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Check</th><th>What goes wrong otherwise</th></tr></thead>
+            <tbody>
+              <tr><td><code>as_node_id</code> = the node that will receive the request-data (for CHECKED: the ITMX child node)</td><td><code>TOKEN_AS_NODE_ID_MISMATCH</code></td></tr>
+              <tr><td>Signed with that node's <b>signing</b> key, at the version written in <code>as_node_signing_key_version</code></td><td><code>INVALID_SIGNATURE</code>; signing with the direct node's Key #1 while declaring the child node is the classic mismatch</td></tr>
+              <tr><td>Header <code>alg</code> mapped from the on-chain <code>algorithm</code></td><td>ECDSA signature not converted back to DER → <code>INVALID_SIGNATURE</code></td></tr>
+              <tr><td>ECDSA signature in r‖s (64 / 96 bytes), not DER</td><td><code>parseJWT</code> throws “Invalid signature length”</td></tr>
+              <tr><td>base64url (<code>-</code> <code>_</code>, no <code>=</code>) for all three parts</td><td>Not a valid JWT. NDID's own parser happens to accept standard base64, but other JWT libraries (e.g. at the RP) may reject it</td></tr>
+              <tr><td>JSON encoded as UTF-8 (Thai text)</td><td>The signature still verifies, but <code>token_objective</code> decodes as garbled text</td></tr>
+              <tr><td>Times in unix <b>seconds</b></td><td>A ms value looks like a date far in the future and never expires; a too-small value is already expired</td></tr>
+              <tr><td><code>token_id</code> is a new UUID for every token</td><td>Tokens can't be told apart in audit and usage tracking</td></tr>
+              <tr><td><code>expiration_datetime</code> present / absent per <code>usage_type</code></td><td>Token rejected by NDID rules, or unusable</td></tr>
+              <tr><td><code>usage_type</code> allowed by the service's <code>supported_authorization</code></td><td>Request goes to the unsupported-authorization auto error response</td></tr>
+              <tr><td>After key rotation, sign new tokens with the new key and version</td><td>Old tokens keep verifying (old versions stay on chain, inactive). But anything signed with a retired key also still verifies, so retire old keys in the HSM</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="inner">
+        <img class="logo" src="data:image/svg+xml;base64,PHN2ZyBpZD0iTGF5ZXJfMSIgZGF0YS1uYW1lPSJMYXllciAxIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNjUuNjkgMTQyLjYzIj48ZGVmcz48c3R5bGU+LmNscy0xe2ZpbGw6I2M4MDAwMDt9LmNscy0ye2ZpbGw6I2ZmZmZmZjt9LmNscy0ze2ZpbGw6I2NjMzIzMjt9LmNscy00e2ZpbGw6I2ZmZjt9LmNscy01e2ZpbGw6I2ZmZmZmZjt9PC9zdHlsZT48L2RlZnM+PHBhdGggY2xhc3M9ImNscy0xIiBkPSJNMjg2LjkzLDIwNC4yOWwtMTgtMi4yMmExODIuMzIsMTgyLjMyLDAsMCwwLTQ0Ljc4LDBsLTE4LDIuMjJhMTcsMTcsMCwwLDEtMTctMTdsMS04LjE5YTIxMS43NCwyMTEuNzQsMCwwLDAsMC00OS41NmwtMS04LjE5YTE3LDE3LDAsMCwxLDE3LTE3bDIzLjI3LDMuMTlhMTI1LDEyNSwwLDAsMCwzNC4yNCwwbDIzLjI3LTMuMTlhMTcsMTcsMCwwLDEsMTcsMTdsLTEuMTksMTAuMDlhMTk1LjY0LDE5NS42NCwwLDAsMCwwLDQ1Ljc2bDEuMTksMTAuMDlBMTcsMTcsMCwwLDEsMjg2LjkzLDIwNC4yOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtMiIgZD0iTTk4LjY5LDE5My4xNmgwYTYuMjUsNi4yNSwwLDAsMS02LjI1LTYuMjZ2LTI1YTIxLjA2LDIxLjA2LDAsMCwwLTEuNjItOC4xMywyMS4xMSwyMS4xMSwwLDAsMC0xMS4xLTExLjEsMjAuOCwyMC44LDAsMCwwLTIyLjg4LDQuNDgsMjEuOTQsMjEuOTQsMCwwLDAtNC40OCw2LjYyLDIxLjI0LDIxLjI0LDAsMCwwLTEuNjEsOC4xM3YyNWE2LjI2LDYuMjYsMCwwLDEtNi4yNiw2LjI2aDBhNi4yNSw2LjI1LDAsMCwxLTYuMjUtNi4yNnYtMjVhMzMuMTUsMzMuMTUsMCwwLDEsMi42MS0xMywzMy4yMiwzMy4yMiwwLDAsMSwxNy43Ny0xNy43NywzMy42OCwzMy42OCwwLDAsMSwyNS45NSwwLDMzLjIyLDMzLjIyLDAsMCwxLDE3Ljc3LDE3Ljc3LDMzLjMyLDMzLjMyLDAsMCwxLDIuNiwxM3YyNUE2LjI1LDYuMjUsMCwwLDEsOTguNjksMTkzLjE2WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNMTc0LjU0LDExOC4xMmE2LjI1LDYuMjUsMCwwLDEsNi4yNSw2LjI1djM3LjUyYTMzLjE0LDMzLjE0LDAsMCwxLTIuNiwxMywzMy4yMiwzMy4yMiwwLDAsMS0xNy43NywxNy43NywzMy42OCwzMy42OCwwLDAsMS0yNS45NSwwLDMzLjIyLDMzLjIyLDAsMCwxLTE3Ljc3LTE3Ljc3LDMzLjU4LDMzLjU4LDAsMCwxLDAtMjYsMzMuMjIsMzMuMjIsMCwwLDEsMTcuNzctMTcuNzcsMzMuNzIsMzMuNzIsMCwwLDEsMjQuMjMtLjY3LDMzLjY5LDMzLjY5LDAsMCwxLDkuNTksNS4zNlYxMjQuMzdhNi4yNSw2LjI1LDAsMCwxLDYuMjUtNi4yNVptLTI3LjEsNjQuNjFhMjEsMjEsMCwwLDAsOC4xMy0xLjYxLDIxLjk0LDIxLjk0LDAsMCwwLDYuNjItNC40OCwyMS4wOCwyMS4wOCwwLDAsMCw0LjQzLTYuNjIsMjAuNjIsMjAuNjIsMCwwLDAsMC0xNi4yNiwyMS4wOCwyMS4wOCwwLDAsMC00LjQzLTYuNjIsMjEuOTQsMjEuOTQsMCwwLDAtNi42Mi00LjQ4LDIxLDIxLDAsMCwwLTguMTMtMS42MiwyMC43NywyMC43NywwLDAsMC04LjEzLDEuNjIsMjEuMDcsMjEuMDcsMCwwLDAtNi42MSw0LjQ4LDIxLjc5LDIxLjc5LDAsMCwwLTQuNDksNi42MiwyMS4zMywyMS4zMywwLDAsMCwwLDE2LjI2LDIxLjc5LDIxLjc5LDAsMCwwLDQuNDksNi42MiwyMS4wNywyMS4wNywwLDAsMCw2LjYxLDQuNDhBMjAuNzYsMjAuNzYsMCwwLDAsMTQ3LjQ0LDE4Mi43M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxjaXJjbGUgY2xhc3M9ImNscy0zIiBjeD0iNjAuNDEiIGN5PSI4Mi41MSIgcj0iNi4zIi8+PGNpcmNsZSBjbGFzcz0iY2xzLTQiIGN4PSI2MC40MSIgY3k9IjgyLjUxIiByPSIyLjQxIi8+PGNpcmNsZSBjbGFzcz0iY2xzLTMiIGN4PSIxMzYuMyIgY3k9IjIwLjAyIiByPSI2LjI1Ii8+PGNpcmNsZSBjbGFzcz0iY2xzLTQiIGN4PSIxMzUuOTkiIGN5PSIyMC4wNiIgcj0iMi40MSIvPjxwYXRoIGNsYXNzPSJjbHMtNCIgZD0iTTIxNi42OSwxMjcuNTZhNi43Nyw2Ljc3LDAsMSwxLDItNC43OEE2LjUxLDYuNTEsMCwwLDEsMjE2LjY5LDEyNy41NlptLTQuNzgsNS45M2gwYTUuOTQsNS45NCwwLDAsMSw1LjgsNi4wN3Y0NC41NmE2LDYsMCwwLDEtNS44LDYuMDhoMGE1Ljk0LDUuOTQsMCwwLDEtNS44LTYuMDhWMTM5LjU2QTUuOTQsNS45NCwwLDAsMSwyMTEuOTEsMTMzLjQ5WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjgzLDEyMC41OGE1LjgsNS44LDAsMCwxLDUuOCw1Ljh2MzQuODFhMzAuODMsMzAuODMsMCwwLDEtMi40MiwxMiwzMC43OCwzMC43OCwwLDAsMS0xNi40OCwxNi40OCwzMS4xNiwzMS4xNiwwLDAsMS0yNC4wOCwwLDMwLjc4LDMwLjc4LDAsMCwxLTE2LjQ4LTE2LjQ4LDMxLjE2LDMxLjE2LDAsMCwxLDAtMjQuMDgsMzAuNzgsMzAuNzgsMCwwLDEsMTYuNDgtMTYuNDhBMzAuOSwzMC45LDAsMCwxLDI3Ny4yMSwxMzdWMTI2LjM4YTUuOCw1LjgsMCwwLDEsNS44LTUuOFptLTI1LjE0LDYwYTE5LjU1LDE5LjU1LDAsMCwwLDcuNTQtMS41LDIwLjI3LDIwLjI3LDAsMCwwLDYuMTQtNC4xNiwxOS41OSwxOS41OSwwLDAsMCw0LjExLTYuMTQsMTkuMTEsMTkuMTEsMCwwLDAsMC0xNS4wOCwxOS41OSwxOS41OSwwLDAsMC00LjExLTYuMTQsMjAuMjcsMjAuMjcsMCwwLDAtNi4xNC00LjE2LDE5LjU1LDE5LjU1LDAsMCwwLTcuNTQtMS41LDE5LjI5LDE5LjI5LDAsMCwwLTcuNTQsMS41LDE5LjU2LDE5LjU2LDAsMCwwLTYuMTQsNC4xNiwyMC4yNywyMC4yNywwLDAsMC00LjE2LDYuMTQsMTkuNywxOS43LDAsMCwwLDAsMTUuMDgsMjAuMjcsMjAuMjcsMCwwLDAsNC4xNiw2LjE0LDE5LjU2LDE5LjU2LDAsMCwwLDYuMTQsNC4xNkExOS4yOSwxOS4yOSwwLDAsMCwyNTcuODcsMTgwLjUzWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjQ0LjYzLDE1Ny44MUExMi4yNiwxMi4yNiwwLDAsMSwyNjYuNDYsMTU0YTE4LjIyLDE4LjIyLDAsMCwwLDcuMTIsNiwuODcuODcsMCwwLDAsMS4yNS0uODl2MGEuODMuODMsMCwwLDAtLjQ4LS42NiwxNi41OCwxNi41OCwwLDAsMS02LjQ1LTUuNDVBMTQsMTQsMCwxLDAsMjQ1LDE2OS4xNWEyNS42NiwyNS42NiwwLDAsMSwyLjgxLDUuMjIuOTMuOTMsMCwwLDAsLjI5LjM5aDBhLjg4Ljg4LDAsMCwwLDEuMzQtMSwyNy4yMSwyNy4yMSwwLDAsMC0zLTUuNkExMi4yNCwxMi4yNCwwLDAsMSwyNDQuNjMsMTU3LjgxWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjQ4Ljg1LDE1OWE3Ljg5LDcuODksMCwwLDEsMTQtMi40MiwyMi41OSwyMi41OSwwLDAsMCwxMC42NSw4LjIyLjg2Ljg2LDAsMCwwLDEuMTUtLjY2aDBhLjg5Ljg5LDAsMCwwLS41NS0xLDIwLjg2LDIwLjg2LDAsMCwxLTkuODItNy41OSw5LjYzLDkuNjMsMCwxLDAtMTUuNzUsMTEuMDgsMjkuNjIsMjkuNjIsMCwwLDEsNC42MSwxMC4yMi44NS44NSwwLDAsMCwuNjEuNjRoMGEuODcuODcsMCwwLDAsMS4wNy0xQTMxLjI3LDMxLjI3LDAsMCwwLDI1MCwxNjUuNjIsNy44NSw3Ljg1LDAsMCwxLDI0OC44NSwxNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTQiIGQ9Ik0yNTkuNDcsMTc3Yy0uMTYtLjg1LS4zNS0xLjcxLS41OC0yLjU1YS45LjksMCwwLDAtMS0uNjguODcuODcsMCwwLDAtLjcsMS4wOWMuMjIuODEuNDEsMS42NC41NiwyLjQ2YS44OC44OCwwLDAsMCwuODkuNzJoMEEuODcuODcsMCwwLDAsMjU5LjQ3LDE3N1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNCIgZD0iTTI2MC43MywxNTguMDdhNS4yNSw1LjI1LDAsMSwwLTguNTksNiwzNS41OCwzNS41OCwwLDAsMCwxMy42NiwxMS42Ni44OS44OSwwLDAsMCwuODEsMGgwYS44Ny44NywwLDAsMC0uMDYtMS41NCwzMy43NCwzMy43NCwwLDAsMS0xMy0xMS4wOCwzLjUsMy41LDAsMSwxLDUuNzItNEEyNy4xMywyNy4xMywwLDAsMCwyNzIuMjEsMTY5YS44Ni44NiwwLDAsMCwxLjA3LS40NHYwYS44Ni44NiwwLDAsMC0uNDgtMS4xOEEyNS4yNCwyNS4yNCwwLDAsMSwyNjAuNzMsMTU4LjA3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy00IiBkPSJNMjU3LjE2LDE2MC41OWEuODcuODcsMCwwLDAtMS4yOS0uMTYuOS45LDAsMCwwLS4xMiwxLjIsMzEuMzksMzEuMzksMCwwLDAsMTMuOTIsMTEsLjg3Ljg3LDAsMCwwLDEtLjIyaDBhLjg1Ljg1LDAsMCwwLS4zMy0xLjM2QTI5LjQyLDI5LjQyLDAsMCwxLDI1Ny4xNiwxNjAuNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTQiIGQ9Ik0yNzAsMTUxLjUyYy4yNC4zNC40OS42Ni43NSwxYS43MS43MSwwLDAsMCwxLjEyLS44NywxNy42LDE3LjYsMCwwLDAtMTAtNi44OC42MS42MSwwLDAsMC0uMzEsMS4xOEMyNjQuOTEsMTQ2Ljk0LDI2Ny44MywxNDguMzgsMjcwLDE1MS41MloiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTgxLjIsMjIxLjg1VjIxMS41OUg3Ny41NFYyMDkuNWg5LjgxdjIuMDlIODMuN3YxMC4yNloiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTkyLjA3LDIwOS41VjIxNGEzLjUyLDMuNTIsMCwwLDEsMi43NC0xLjM0LDMuNDgsMy40OCwwLDAsMSwxLjQ3LjMsMi41LDIuNSwwLDAsMSwxLC43OCwyLjY0LDIuNjQsMCwwLDEsLjQ2LDEsOS42Miw5LjYyLDAsMCwxLC4xMiwxLjc4djUuMjVIOTUuNDh2LTQuNzNhNyw3LDAsMCwwLS4xMy0xLjc4LDEuMTQsMS4xNCwwLDAsMC0uNDgtLjYsMS40OSwxLjQ5LDAsMCwwLS44NS0uMjMsMiwyLDAsMCwwLTEuMDYuMjksMS42NywxLjY3LDAsMCwwLS42Ny44Niw1LDUsMCwwLDAtLjIyLDEuNzF2NC40OEg4OS43VjIwOS41WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTA1LjY0LDIxOWwyLjM2LjRhMy44OSwzLjg5LDAsMCwxLTEuNDQsMiw0LjIxLDQuMjEsMCwwLDEtMi40NS42Nyw0LDQsMCwwLDEtMy40Ni0xLjUyLDUuMTMsNS4xMywwLDAsMS0uODgtMy4wOSw1LDUsMCwwLDEsMS4xNi0zLjQ4LDMuODQsMy44NCwwLDAsMSwyLjk0LTEuMjZBNCw0LDAsMCwxLDEwNywyMTRhNS44Niw1Ljg2LDAsMCwxLDEuMTEsNGgtNS45NGEyLjQsMi40LDAsMCwwLC41OCwxLjY0LDEuNzgsMS43OCwwLDAsMCwxLjM2LjU4LDEuNDksMS40OSwwLDAsMCwuOTQtLjNBMS44OSwxLjg5LDAsMCwwLDEwNS42NCwyMTlabS4xNC0yLjM5YTIuMjcsMi4yNywwLDAsMC0uNTQtMS41NiwxLjYsMS42LDAsMCwwLTEuMjMtLjU0LDEuNjUsMS42NSwwLDAsMC0xLjI4LjU3LDIuMTcsMi4xNywwLDAsMC0uNDksMS41M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTExNC43MSwyMDkuNWg0LjU2YTguNzQsOC43NCwwLDAsMSwyLjM1LjI0LDQuMDYsNC4wNiwwLDAsMSwxLjg2LDEuMTMsNS40Nyw1LjQ3LDAsMCwxLDEuMTgsMiw5LjEzLDkuMTMsMCwwLDEsLjQxLDIuOTIsOC4xNiw4LjE2LDAsMCwxLS4zOCwyLjYzLDUuNDMsNS40MywwLDAsMS0xLjMyLDIuMTgsNC4zOSw0LjM5LDAsMCwxLTEuNzYsMSw3LjY0LDcuNjQsMCwwLDEtMi4yLjI2aC00LjdabTIuNSwyLjA5djguMThoMS44NmE2LjY5LDYuNjksMCwwLDAsMS41MS0uMTIsMi4yNiwyLjI2LDAsMCwwLDEtLjUxLDIuNiwyLjYsMCwwLDAsLjY2LTEuMTksOC4wOSw4LjA5LDAsMCwwLC4yNS0yLjI3LDcuMjksNy4yOSwwLDAsMC0uMjUtMi4xOSwyLjg2LDIuODYsMCwwLDAtLjcxLTEuMiwyLjMzLDIuMzMsMCwwLDAtMS4xNS0uNTgsMTEuMjIsMTEuMjIsMCwwLDAtMi0uMTJaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xMjcsMjExLjY5VjIwOS41aDIuMzd2Mi4xOVptMCwxMC4xNlYyMTIuOWgyLjM3djguOTVaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xMzEuMzcsMjIyLjQ0bDIuNzEuMzNhLjkzLjkzLDAsMCwwLC4zMS42NSwxLjc2LDEuNzYsMCwwLDAsMS4wNi4yNSwyLjcsMi43LDAsMCwwLDEuMzktLjI4LDEuMDgsMS4wOCwwLDAsMCwuNDctLjYsMy4yOSwzLjI5LDAsMCwwLC4xMS0xLjA4VjIyMC40YTMuMTgsMy4xOCwwLDAsMS0yLjY4LDEuNDUsMy4zLDMuMywwLDAsMS0yLjg1LTEuNTIsNS4yMiw1LjIyLDAsMCwxLS44My0zLDQuOTQsNC45NCwwLDAsMSwxLjA4LTMuNDQsMy41MiwzLjUyLDAsMCwxLDIuNy0xLjE5LDMuMjcsMy4yNywwLDAsMSwyLjczLDEuNDZWMjEyLjloMi4yMnY4YTguMTQsOC4xNCwwLDAsMS0uMjYsMi4zNywzLDMsMCwwLDEtLjczLDEuMjMsMy4zMSwzLjMxLDAsMCwxLTEuMjYuNyw2LjY0LDYuNjQsMCwwLDEtMiwuMjUsNS4xMyw1LjEzLDAsMCwxLTMuMjItLjc4LDIuNDEsMi40MSwwLDAsMS0uOTUtMlptMi4xMi01LjI1YTMuMjMsMy4yMywwLDAsMCwuNTUsMi4wOSwxLjcxLDEuNzEsMCwwLDAsMS4zNi42NiwxLjksMS45LDAsMCwwLDEuNDctLjY4LDIuOTQsMi45NCwwLDAsMCwuNi0yLDMuMTMsMy4xMywwLDAsMC0uNTgtMi4wNiwxLjgxLDEuODEsMCwwLDAtMS40NS0uNjgsMS43NiwxLjc2LDAsMCwwLTEuNC42NkEzLjEyLDMuMTIsMCwwLDAsMTMzLjQ5LDIxNy4xOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE0Mi4xMiwyMTEuNjlWMjA5LjVoMi4zNnYyLjE5Wm0wLDEwLjE2VjIxMi45aDIuMzZ2OC45NVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE1MSwyMTIuOXYxLjg5aC0xLjYydjMuNjFhNy4zNSw3LjM1LDAsMCwwLC4wNSwxLjI3LjUyLjUyLDAsMCwwLC4yMS4zLjY1LjY1LDAsMCwwLC40LjEyLDMuMTUsMy4xNSwwLDAsMCwxLS4yM2wuMiwxLjg0YTQuNjIsNC42MiwwLDAsMS0xLjg3LjM1LDMsMywwLDAsMS0xLjE1LS4yMSwxLjYzLDEuNjMsMCwwLDEtLjc2LS41NiwyLjExLDIuMTEsMCwwLDEtLjMzLS45MiwxMS40LDExLjQsMCwwLDEtLjA4LTEuNjd2LTMuOWgtMS4wOFYyMTIuOUgxNDd2LTEuNzdsMi4zOC0xLjM5djMuMTZaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xNTQuMzksMjE1LjYzbC0yLjE1LS4zOGEzLjM1LDMuMzUsMCwwLDEsMS4yNS0xLjkyLDQuNTQsNC41NCwwLDAsMSwyLjYzLS42Myw1LjY1LDUuNjUsMCwwLDEsMi4zNi4zOCwyLjMsMi4zLDAsMCwxLDEuMDkuOTUsNC44Niw0Ljg2LDAsMCwxLC4zMiwyLjEybDAsMi43NmExMC4yLDEwLjIsMCwwLDAsLjExLDEuNzQsNS4zLDUuMywwLDAsMCwuNDMsMS4yaC0yLjM0Yy0uMDYtLjE2LS4xNC0uMzktLjIzLS43LDAtLjE0LS4wNy0uMjMtLjA4LS4yOGE0LjMxLDQuMzEsMCwwLDEtMS4zLjg5LDMuODMsMy44MywwLDAsMS0xLjQ4LjI5LDMsMywwLDAsMS0yLjE3LS43NSwyLjQ5LDIuNDksMCwwLDEtLjgtMS44OSwyLjUyLDIuNTIsMCwwLDEsLjM2LTEuMzUsMi4zMiwyLjMyLDAsMCwxLDEtLjkxLDcuOTMsNy45MywwLDAsMSwxLjg4LS41NiwxMi4yNCwxMi4yNCwwLDAsMCwyLjMtLjU4di0uMjNhMS4yMywxLjIzLDAsMCwwLS4zNC0xLDIsMiwwLDAsMC0xLjI3LS4yOSwxLjcxLDEuNzEsMCwwLDAtMSwuMjVBMS43NywxLjc3LDAsMCwwLDE1NC4zOSwyMTUuNjNabTMuMTcsMS45MmExMS43OSwxMS43OSwwLDAsMS0xLjQ0LjM3LDQuMTUsNC4xNSwwLDAsMC0xLjI5LjQxLDEsMSwwLDAsMC0uNDYuODMsMS4xNCwxLjE0LDAsMCwwLC4zNy44NiwxLjMxLDEuMzEsMCwwLDAsLjk0LjM3LDIsMiwwLDAsMCwxLjIyLS40MywxLjQ1LDEuNDUsMCwwLDAsLjU3LS43OCw0LjgsNC44LDAsMCwwLC4wOS0xLjE1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTYyLDIyMS44NVYyMDkuNWgyLjM3djEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTc1LjA5LDIyMS44NWwtMy0xMi4zNWgyLjU2bDEuODYsOC40OCwyLjI2LTguNDhoM2wyLjE3LDguNjMsMS44OS04LjYzaDIuNTFsLTMsMTIuMzVoLTIuNjRsLTIuNDYtOS4yMy0yLjQ1LDkuMjNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xOTQuMTMsMjE5bDIuMzYuNGE0LDQsMCwwLDEtMS40NCwyLDQuMjQsNC4yNCwwLDAsMS0yLjQ2LjY3LDQsNCwwLDAsMS0zLjQ1LTEuNTIsNS4xNCw1LjE0LDAsMCwxLS44OS0zLjA5LDQuOTIsNC45MiwwLDAsMSwxLjE3LTMuNDgsMy44MSwzLjgxLDAsMCwxLDIuOTQtMS4yNiw0LDQsMCwwLDEsMy4xNSwxLjMyLDUuODEsNS44MSwwLDAsMSwxLjEsNGgtNS45M2EyLjQ0LDIuNDQsMCwwLDAsLjU3LDEuNjQsMS44LDEuOCwwLDAsMCwxLjM3LjU4LDEuNDQsMS40NCwwLDAsMCwuOTMtLjNBMS44NCwxLjg0LDAsMCwwLDE5NC4xMywyMTlabS4xMy0yLjM5YTIuMjcsMi4yNywwLDAsMC0uNTMtMS41NiwxLjcsMS43LDAsMCwwLTIuNTEsMCwyLjE3LDIuMTcsMCwwLDAtLjUsMS41M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE5OC42NCwyMjEuODVWMjA5LjVIMjAxdjEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjAzLjA4LDIyMS44NVYyMDkuNWgyLjM3djEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjA3LjE0LDIxOC41NnYtMi4zN2g0LjY1djIuMzdaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yMTIuOTMsMjIxLjg1VjIwOS41aDIuMzdWMjE0YTMuMzUsMy4zNSwwLDAsMSwyLjU5LTEuMjUsMy41MSwzLjUxLDAsMCwxLDIuNzEsMS4xOSw0Ljg5LDQuODksMCwwLDEsMS4wNywzLjM5LDUuMTUsNS4xNSwwLDAsMS0xLjEsMy41MywzLjM4LDMuMzgsMCwwLDEtMi42NSwxLjI0LDMuMjIsMy4yMiwwLDAsMS0xLjUxLS4zOCwzLjYxLDMuNjEsMCwwLDEtMS4yOC0xLjEzdjEuMzFabTIuMzUtNC42N2EzLjczLDMuNzMsMCwwLDAsLjQ0LDIuMDYsMS44NiwxLjg2LDAsMCwwLDEuNjMuOTQsMS42OCwxLjY4LDAsMCwwLDEuMzQtLjY3LDMuMzMsMy4zMywwLDAsMCwuNTUtMi4xMSwzLjQ5LDMuNDksMCwwLDAtLjU2LTIuMjEsMS43NiwxLjc2LDAsMCwwLTEuNDItLjY4LDEuOCwxLjgsMCwwLDAtMS40Mi42NkEzLjExLDMuMTEsMCwwLDAsMjE1LjI4LDIxNy4xOFoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTIyOS4wNywyMTlsMi4zNi40YTQsNCwwLDAsMS0xLjQ0LDIsNC4yMSw0LjIxLDAsMCwxLTIuNDUuNjcsNCw0LDAsMCwxLTMuNDYtMS41Miw1LjEzLDUuMTMsMCwwLDEtLjg4LTMuMDksNC45MSw0LjkxLDAsMCwxLDEuMTYtMy40OCwzLjgxLDMuODEsMCwwLDEsMi45NC0xLjI2LDQsNCwwLDAsMSwzLjE1LDEuMzIsNS44MSw1LjgxLDAsMCwxLDEuMSw0aC01LjkzYTIuNCwyLjQsMCwwLDAsLjU4LDEuNjQsMS43OCwxLjc4LDAsMCwwLDEuMzYuNTgsMS40OSwxLjQ5LDAsMCwwLC45NC0uM0ExLjg5LDEuODksMCwwLDAsMjI5LjA3LDIxOVptLjEzLTIuMzlhMi4yMiwyLjIyLDAsMCwwLS41My0xLjU2LDEuNiwxLjYsMCwwLDAtMS4yMy0uNTQsMS42NSwxLjY1LDAsMCwwLTEuMjguNTcsMi4xNywyLjE3LDAsMCwwLS40OSwxLjUzWiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjMzLDIxMS42OVYyMDkuNWgyLjM3djIuMTlabTAsMTAuMTZWMjEyLjloMi4zN3Y4Ljk1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjQ2LjA1LDIyMS44NWgtMi4zN3YtNC41N2E3LjEsNy4xLDAsMCwwLS4xNS0xLjg3LDEuMzcsMS4zNywwLDAsMC0uNDktLjY2LDEuMzksMS4zOSwwLDAsMC0uODItLjI0LDIsMiwwLDAsMC0xLjExLjM0LDEuNywxLjcsMCwwLDAtLjY3Ljg5LDcuOCw3LjgsMCwwLDAtLjE4LDIuMDZ2NGgtMi4zN1YyMTIuOWgyLjJ2MS4zMkEzLjYsMy42LDAsMCwxLDI0MywyMTIuN2EzLjY4LDMuNjgsMCwwLDEsMS40My4yOCwyLjQ3LDIuNDcsMCwwLDEsMSwuNzIsMi43NywyLjc3LDAsMCwxLC40NiwxLDcuMTksNy4xOSwwLDAsMSwuMTMsMS41OVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTI0OC4zMywyMjIuNDRsMi43LjMzYTEsMSwwLDAsMCwuMzEuNjUsMS43OCwxLjc4LDAsMCwwLDEuMDYuMjUsMi42OCwyLjY4LDAsMCwwLDEuMzktLjI4LDEuMTMsMS4xMywwLDAsMCwuNDgtLjYsMy42LDMuNiwwLDAsMCwuMTEtMS4wOFYyMjAuNGEzLjIsMy4yLDAsMCwxLTIuNjgsMS40NSwzLjMyLDMuMzIsMCwwLDEtMi44Ni0xLjUyLDUuMjIsNS4yMiwwLDAsMS0uODItMyw0Ljk0LDQuOTQsMCwwLDEsMS4wOC0zLjQ0LDMuNSwzLjUsMCwwLDEsMi42OS0xLjE5LDMuMjgsMy4yOCwwLDAsMSwyLjc0LDEuNDZWMjEyLjloMi4yMXY4YTcuOCw3LjgsMCwwLDEtLjI2LDIuMzcsMywzLDAsMCwxLS43MywxLjIzLDMuMjQsMy4yNCwwLDAsMS0xLjI2LjcsNi42MSw2LjYxLDAsMCwxLTIsLjI1LDUuMTcsNS4xNywwLDAsMS0zLjIzLS43OCwyLjQ0LDIuNDQsMCwwLDEtMS0yQzI0OC4zMiwyMjIuNjUsMjQ4LjMyLDIyMi41NSwyNDguMzMsMjIyLjQ0Wm0yLjExLTUuMjVhMy4yOSwzLjI5LDAsMCwwLC41NSwyLjA5LDEuNzEsMS43MSwwLDAsMCwxLjM2LjY2LDEuOSwxLjksMCwwLDAsMS40Ny0uNjgsMi45NCwyLjk0LDAsMCwwLC42LTIsMy4xMywzLjEzLDAsMCwwLS41Ny0yLjA2LDEuODQsMS44NCwwLDAsMC0xLjQ1LS42OCwxLjc2LDEuNzYsMCwwLDAtMS40MS42NkEzLjE4LDMuMTgsMCwwLDAsMjUwLjQ0LDIxNy4xOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTQyLjQ3LDIzMUg0N2E4Ljc0LDguNzQsMCwwLDEsMi4zNS4yNCw0LjA4LDQuMDgsMCwwLDEsMS44NywxLjE0LDUuNDQsNS40NCwwLDAsMSwxLjE4LDIsOS40LDkuNCwwLDAsMSwuNCwyLjkyLDguMjUsOC4yNSwwLDAsMS0uMzgsMi42Myw1LjU3LDUuNTcsMCwwLDEtMS4zMiwyLjE4LDQuNCw0LjQsMCwwLDEtMS43NSwxLDcuNDIsNy40MiwwLDAsMS0yLjIxLjI2aC00LjdabTIuNSwyLjA5djguMThoMS44NmE3LjUyLDcuNTIsMCwwLDAsMS41MS0uMTEsMi40OSwyLjQ5LDAsMCwwLDEtLjUyLDIuNjksMi42OSwwLDAsMCwuNjUtMS4xOSw4LDgsMCwwLDAsLjI1LTIuMjZBNy4zMiw3LjMyLDAsMCwwLDUwLDIzNWEyLjkyLDIuOTIsMCwwLDAtLjcxLTEuMiwyLjQyLDIuNDIsMCwwLDAtMS4xNS0uNTgsMTEuMTQsMTEuMTQsMCwwLDAtMi0uMTJaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik01NywyMzcuMTNsLTIuMTUtLjM5YTMuMywzLjMsMCwwLDEsMS4yNS0xLjkyLDQuNTQsNC41NCwwLDAsMSwyLjYzLS42Myw1LjY5LDUuNjksMCwwLDEsMi4zNi4zOCwyLjQsMi40LDAsMCwxLDEuMDksMSw0LjkzLDQuOTMsMCwwLDEsLjMxLDIuMTJsMCwyLjc2YTEwLjIsMTAuMiwwLDAsMCwuMTEsMS43NCw1LDUsMCwwLDAsLjQzLDEuMkg2MC43MWE2LjA2LDYuMDYsMCwwLDEtLjIzLS42OSwxLjgyLDEuODIsMCwwLDAtLjA5LS4yOCw0LjEyLDQuMTIsMCwwLDEtMS4yOS44OCwzLjY2LDMuNjYsMCwwLDEtMS40OC4zLDMsMywwLDAsMS0yLjE3LS43NSwyLjQ2LDIuNDYsMCwwLDEtLjgtMS45LDIuNTUsMi41NSwwLDAsMSwuMzYtMS4zNSwyLjMyLDIuMzIsMCwwLDEsMS0uOTEsNy41NCw3LjU0LDAsMCwxLDEuODgtLjU1LDEzLjA5LDEzLjA5LDAsMCwwLDIuMy0uNTh2LS4yNGExLjIsMS4yLDAsMCwwLS4zNC0xQTIsMiwwLDAsMCw1OC42LDIzNmExLjc3LDEuNzcsMCwwLDAtMSwuMjRBMS44MiwxLjgyLDAsMCwwLDU3LDIzNy4xM1ptMy4xNywxLjkyYTE0LjY1LDE0LjY1LDAsMCwxLTEuNDQuMzYsNC40NSw0LjQ1LDAsMCwwLTEuMjkuNDEsMSwxLDAsMCwwLS40Ni44NCwxLjE1LDEuMTUsMCwwLDAsLjM3Ljg2LDEuMjgsMS4yOCwwLDAsMCwuOTQuMzYsMiwyLDAsMCwwLDEuMjItLjQyLDEuNTEsMS41MSwwLDAsMCwuNTctLjc5LDQuNzQsNC43NCwwLDAsMCwuMDktMS4xNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTY4Ljc2LDIzNC40djEuODhINjcuMTR2My42MWE4Ljg5LDguODksMCwwLDAsMCwxLjI4LjUyLjUyLDAsMCwwLC4yMS4zLjcyLjcyLDAsMCwwLC40LjExLDMuMDYsMy4wNiwwLDAsMCwxLS4yMmwuMiwxLjgzYTQuNjIsNC42MiwwLDAsMS0xLjg3LjM2LDMsMywwLDAsMS0xLjE1LS4yMiwxLjc0LDEuNzQsMCwwLDEtLjc2LS41NSwyLjIxLDIuMjEsMCwwLDEtLjMzLS45MywxMS43MywxMS43MywwLDAsMS0uMDctMS42NnYtMy45MUg2My42OFYyMzQuNGgxLjA5di0xLjc4bDIuMzctMS4zOHYzLjE2WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNNzIuMTgsMjM3LjEzLDcwLDIzNi43NGEzLjMsMy4zLDAsMCwxLDEuMjUtMS45Miw0LjU0LDQuNTQsMCwwLDEsMi42My0uNjMsNS42OSw1LjY5LDAsMCwxLDIuMzYuMzgsMi40LDIuNCwwLDAsMSwxLjA5LDEsNC45Myw0LjkzLDAsMCwxLC4zMSwyLjEybDAsMi43NmExMC4yLDEwLjIsMCwwLDAsLjExLDEuNzQsNSw1LDAsMCwwLC40MywxLjJINzUuODVhNi4wNiw2LjA2LDAsMCwxLS4yMy0uNjksMS44MiwxLjgyLDAsMCwwLS4wOS0uMjgsNC4xMiw0LjEyLDAsMCwxLTEuMjkuODgsMy42OSwzLjY5LDAsMCwxLTEuNDguMywzLjA3LDMuMDcsMCwwLDEtMi4xOC0uNzUsMi40OSwyLjQ5LDAsMCwxLS43OS0xLjksMi41NSwyLjU1LDAsMCwxLC4zNi0xLjM1LDIuMzIsMi4zMiwwLDAsMSwxLS45MSw3LjU0LDcuNTQsMCwwLDEsMS44OC0uNTUsMTMuMDksMTMuMDksMCwwLDAsMi4zLS41OHYtLjI0YTEuMiwxLjIsMCwwLDAtLjM0LTEsMiwyLDAsMCwwLTEuMjctLjI5LDEuNzcsMS43NywwLDAsMC0xLC4yNEExLjgyLDEuODIsMCwwLDAsNzIuMTgsMjM3LjEzWm0zLjE3LDEuOTJhMTQuNjUsMTQuNjUsMCwwLDEtMS40NC4zNiw0LjQ1LDQuNDUsMCwwLDAtMS4yOS40MSwxLDEsMCwwLDAtLjQ2Ljg0LDEuMTUsMS4xNSwwLDAsMCwuMzcuODYsMS4yOCwxLjI4LDAsMCwwLC45NC4zNiwyLDIsMCwwLDAsMS4yMi0uNDIsMS41MSwxLjUxLDAsMCwwLC41Ny0uNzksNC43NCw0Ljc0LDAsMCwwLC4wOS0xLjE1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNODUuNzMsMjQzLjM0VjIzMWg5LjE2djIuMDlIODguMjN2Mi43NGg2LjJ2Mi4wOGgtNi4ydjMuMzZoNi45djIuMDhaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik05Ni43NywyNDMuMzRsMy4yMi00LjZMOTYuOSwyMzQuNGgyLjg5bDEuNTksMi40NkwxMDMsMjM0LjRoMi43OGwtMyw0LjIzLDMuMzEsNC43MWgtMi45bC0xLjgyLTIuNzctMS44NCwyLjc3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTE1LjMxLDIzN2wtMi4zMy40MmExLjcxLDEuNzEsMCwwLDAtLjU0LTEuMDUsMS41OCwxLjU4LDAsMCwwLTEuMDgtLjM1LDEuNzYsMS43NiwwLDAsMC0xLjQxLjYxLDMuMTIsMy4xMiwwLDAsMC0uNTMsMkEzLjYsMy42LDAsMCwwLDExMCwyNDFhMS43MywxLjczLDAsMCwwLDEuNDMuNjYsMS42LDEuNiwwLDAsMCwxLjExLS4zOSwyLjI2LDIuMjYsMCwwLDAsLjYtMS4zMWwyLjMzLjM5YTQuMTEsNC4xMSwwLDAsMS0xLjM5LDIuNDIsNC4zMyw0LjMzLDAsMCwxLTIuNzUuODIsNC4xLDQuMSwwLDAsMS0zLjEzLTEuMjQsNS42NCw1LjY0LDAsMCwxLDAtNi44OCw0LjE4LDQuMTgsMCwwLDEsMy4xNy0xLjI0LDQuMzMsNC4zMywwLDAsMSwyLjYuNzFBMy45LDMuOSwwLDAsMSwxMTUuMzEsMjM3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTE5LjQ4LDIzMXY0LjU0YTMuNDgsMy40OCwwLDAsMSwyLjczLTEuMzQsMy41MywzLjUzLDAsMCwxLDEuNDguMzEsMi40LDIuNCwwLDAsMSwxLC43NywyLjg4LDIuODgsMCwwLDEsLjQ1LDEsOC41Miw4LjUyLDAsMCwxLC4xMywxLjc4djUuMjRoLTIuMzd2LTQuNzJhNi45MSw2LjkxLDAsMCwwLS4xNC0xLjc5LDEuMTYsMS4xNiwwLDAsMC0uNDctLjYsMS41MywxLjUzLDAsMCwwLS44Ni0uMjIsMiwyLDAsMCwwLTEsLjI4LDEuNjMsMS42MywwLDAsMC0uNjguODcsNS4yMiw1LjIyLDAsMCwwLS4yMSwxLjd2NC40OGgtMi4zN1YyMzFaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xMjkuMzMsMjM3LjEzbC0yLjE1LS4zOWEzLjI5LDMuMjksMCwwLDEsMS4yNC0xLjkyLDQuNTQsNC41NCwwLDAsMSwyLjYzLS42Myw1LjY1LDUuNjUsMCwwLDEsMi4zNi4zOCwyLjM1LDIuMzUsMCwwLDEsMS4wOSwxLDQuODksNC44OSwwLDAsMSwuMzIsMi4xMmwwLDIuNzZhOS4wNSw5LjA1LDAsMCwwLC4xMiwxLjc0LDQuNTQsNC41NCwwLDAsMCwuNDIsMS4ySDEzM2MtLjA2LS4xNS0uMTQtLjM5LS4yMy0uNjlhMi4zNiwyLjM2LDAsMCwwLS4wOC0uMjgsNC4yNyw0LjI3LDAsMCwxLTEuMy44OCwzLjY1LDMuNjUsMCwwLDEtMS40Ny4zLDMuMDUsMy4wNSwwLDAsMS0yLjE4LS43NSwyLjUsMi41LDAsMCwxLS44LTEuOSwyLjU1LDIuNTUsMCwwLDEsLjM2LTEuMzUsMi4zNywyLjM3LDAsMCwxLDEtLjkxLDcuNTQsNy41NCwwLDAsMSwxLjg4LS41NSwxMi44NSwxMi44NSwwLDAsMCwyLjMtLjU4di0uMjRhMS4yNCwxLjI0LDAsMCwwLS4zMy0xLDIsMiwwLDAsMC0xLjI4LS4yOSwxLjcxLDEuNzEsMCwwLDAtMSwuMjRBMS42OSwxLjY5LDAsMCwwLDEyOS4zMywyMzcuMTNabTMuMTYsMS45MmExNC42NSwxNC42NSwwLDAsMS0xLjQ0LjM2LDQuNTcsNC41NywwLDAsMC0xLjI5LjQxLDEsMSwwLDAsMC0uNDYuODQsMS4xNSwxLjE1LDAsMCwwLC4zNy44NiwxLjMsMS4zLDAsMCwwLC45NC4zNiwyLjA4LDIuMDgsMCwwLDAsMS4yMy0uNDIsMS41NSwxLjU1LDAsMCwwLC41Ni0uNzksNC43NCw0Ljc0LDAsMCwwLC4wOS0xLjE1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMTQ1LjE5LDI0My4zNGgtMi4zN3YtNC41NmE3LjIsNy4yLDAsMCwwLS4xNS0xLjg4LDEuMzcsMS4zNywwLDAsMC0uNDktLjY2LDEuNDYsMS40NiwwLDAsMC0uODItLjIzLDIsMiwwLDAsMC0xLjExLjMzLDEuNzcsMS43NywwLDAsMC0uNjcuOSw3LjcxLDcuNzEsMCwwLDAtLjE4LDJ2NC4wNUgxMzdWMjM0LjRoMi4ydjEuMzFhMy42LDMuNiwwLDAsMSwzLTEuNTIsMy41MSwzLjUxLDAsMCwxLDEuNDMuMjksMi40NywyLjQ3LDAsMCwxLDEsLjcyLDIuNjUsMi42NSwwLDAsMSwuNDYsMSw3LjE5LDcuMTksMCwwLDEsLjEzLDEuNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xNDcuOTQsMjQzLjkzbDIuNy4zM2EuOTIuOTIsMCwwLDAsLjMyLjY1LDEuNzQsMS43NCwwLDAsMCwxLjA2LjI1LDIuODIsMi44MiwwLDAsMCwxLjM5LS4yNywxLjIsMS4yLDAsMCwwLC40Ny0uNiwzLjczLDMuNzMsMCwwLDAsLjExLTEuMDl2LTEuM2EzLjIxLDMuMjEsMCwwLDEtMi42OCwxLjQ0LDMuMywzLjMsMCwwLDEtMi44Ni0xLjUyLDUuMTcsNS4xNywwLDAsMS0uODItMyw0Ljk0LDQuOTQsMCwwLDEsMS4wOC0zLjQ0LDMuNSwzLjUsMCwwLDEsMi42OS0xLjE5LDMuMjgsMy4yOCwwLDAsMSwyLjc0LDEuNDZWMjM0LjRoMi4yMnY4YTguMTEsOC4xMSwwLDAsMS0uMjYsMi4zNiwyLjg1LDIuODUsMCwwLDEtLjc0LDEuMjMsMy4xNywzLjE3LDAsMCwxLTEuMjYuNyw2LjUzLDYuNTMsMCwwLDEtMiwuMjYsNS4xNyw1LjE3LDAsMCwxLTMuMjMtLjc4LDIuNDYsMi40NiwwLDAsMS0uOTUtMkMxNDcuOTMsMjQ0LjE0LDE0Ny45MywyNDQuMDUsMTQ3Ljk0LDI0My45M1ptMi4xMS01LjI0YTMuMjEsMy4yMSwwLDAsMCwuNTYsMi4wOCwxLjY5LDEuNjksMCwwLDAsMS4zNi42NiwxLjg1LDEuODUsMCwwLDAsMS40Ni0uNjgsMi45NCwyLjk0LDAsMCwwLC42LTIsMy4xNSwzLjE1LDAsMCwwLS41Ny0yLjA2QTEuODIsMS44MiwwLDAsMCwxNTIsMjM2YTEuNzMsMS43MywwLDAsMC0xLjQuNjZBMy4wOCwzLjA4LDAsMCwwLDE1MC4wNSwyMzguNjlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xNjMuODksMjQwLjVsMi4zNi4zOWEzLjgxLDMuODEsMCwwLDEtMS40NCwyLDQuMjEsNC4yMSwwLDAsMS0yLjQ1LjY4QTQsNCwwLDAsMSwxNTguOSwyNDJhNS4xLDUuMSwwLDAsMS0uODgtMy4wOCw1LDUsMCwwLDEsMS4xNi0zLjQ5LDMuODQsMy44NCwwLDAsMSwyLjk0LTEuMjYsNCw0LDAsMCwxLDMuMTUsMS4zMiw1Ljg2LDUuODYsMCwwLDEsMS4xMSw0aC01Ljk0YTIuMzgsMi4zOCwwLDAsMCwuNTgsMS42NCwxLjc5LDEuNzksMCwwLDAsMS4zNi41OSwxLjQ0LDEuNDQsMCwwLDAsLjk0LS4zMUExLjg2LDEuODYsMCwwLDAsMTYzLjg5LDI0MC41Wm0uMTQtMi40YTIuMjksMi4yOSwwLDAsMC0uNTQtMS41NiwxLjU5LDEuNTksMCwwLDAtMS4yMy0uNTMsMS42NCwxLjY0LDAsMCwwLTEuMjguNTYsMi4yLDIuMiwwLDAsMC0uNDksMS41M1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE3My42OSwyNDMuMzRWMjMxaDRhMTMuOSwxMy45LDAsMCwxLDMsLjE5LDMuMjIsMy4yMiwwLDAsMSwxLjc4LDEuMjEsMy44MSwzLjgxLDAsMCwxLC43MiwyLjQsNCw0LDAsMCwxLS40MiwxLjkyLDMuMjgsMy4yOCwwLDAsMS0xLjA1LDEuMjEsMy41NiwzLjU2LDAsMCwxLTEuMjkuNTksMTQsMTQsMCwwLDEtMi41OS4xOGgtMS42MnY0LjY1Wm0yLjUtMTAuMjZ2My41MWgxLjM2YTYuMzEsNi4zMSwwLDAsMCwyLS4yLDEuNTksMS41OSwwLDAsMCwuNzgtLjYsMS42NywxLjY3LDAsMCwwLC4yOS0xLDEuNjUsMS42NSwwLDAsMC0uNC0xLjEyLDEuNywxLjcsMCwwLDAtMS0uNTQsMTEuMzIsMTEuMzIsMCwwLDAtMS44LS4wOVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTE4NC44NiwyNDMuMzRWMjMxaDIuMzd2MTIuMzVaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0xOTEuMSwyMzcuMTNsLTIuMTUtLjM5YTMuMywzLjMsMCwwLDEsMS4yNS0xLjkyLDQuNTIsNC41MiwwLDAsMSwyLjYzLS42Myw1LjY5LDUuNjksMCwwLDEsMi4zNi4zOCwyLjQsMi40LDAsMCwxLDEuMDksMSw0LjkzLDQuOTMsMCwwLDEsLjMxLDIuMTJsMCwyLjc2YTEwLjIsMTAuMiwwLDAsMCwuMTEsMS43NCw1LDUsMCwwLDAsLjQzLDEuMmgtMi4zNGE2LjA2LDYuMDYsMCwwLDEtLjIzLS42OSwxLjgyLDEuODIsMCwwLDAtLjA5LS4yOCw0LjEyLDQuMTIsMCwwLDEtMS4yOS44OCwzLjY5LDMuNjksMCwwLDEtMS40OC4zLDMuMDUsMy4wNSwwLDAsMS0yLjE4LS43NSwyLjQ5LDIuNDksMCwwLDEtLjc5LTEuOSwyLjU1LDIuNTUsMCwwLDEsLjM2LTEuMzUsMi4zMiwyLjMyLDAsMCwxLDEtLjkxLDcuNTQsNy41NCwwLDAsMSwxLjg4LS41NSwxMy4zNSwxMy4zNSwwLDAsMCwyLjMtLjU4di0uMjRhMS4yLDEuMiwwLDAsMC0uMzQtMSwyLDIsMCwwLDAtMS4yNy0uMjksMS43NywxLjc3LDAsMCwwLTEsLjI0QTEuODIsMS44MiwwLDAsMCwxOTEuMSwyMzcuMTNabTMuMTcsMS45MnEtLjQ3LjE1LTEuNDQuMzZhNC40NSw0LjQ1LDAsMCwwLTEuMjkuNDEsMSwxLDAsMCwwLS40Ny44NCwxLjE2LDEuMTYsMCwwLDAsLjM4Ljg2LDEuMjgsMS4yOCwwLDAsMCwuOTQuMzYsMiwyLDAsMCwwLDEuMjItLjQyLDEuNTEsMS41MSwwLDAsMCwuNTctLjc5LDQuNzQsNC43NCwwLDAsMCwuMDktMS4xNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTIwMywyMzQuNHYxLjg4aC0xLjYydjMuNjFhOC44OSw4Ljg5LDAsMCwwLC4wNSwxLjI4LjUyLjUyLDAsMCwwLC4yMS4zLjcyLjcyLDAsMCwwLC40LjExLDMsMywwLDAsMCwuOTUtLjIybC4yLDEuODNhNC42Miw0LjYyLDAsMCwxLTEuODcuMzYsMywzLDAsMCwxLTEuMTUtLjIyLDEuNzEsMS43MSwwLDAsMS0uNzUtLjU1LDIuMjEsMi4yMSwwLDAsMS0uMzQtLjkzLDExLjczLDExLjczLDAsMCwxLS4wNy0xLjY2di0zLjkxSDE5OFYyMzQuNGgxLjA5di0xLjc4bDIuMzctMS4zOHYzLjE2WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjAzLjY2LDIzNC40SDIwNXYtLjY4YTQuNDYsNC40NiwwLDAsMSwuMjQtMS42OCwyLDIsMCwwLDEsLjg5LS45MSwzLjQyLDMuNDIsMCwwLDEsMS42My0uMzUsNi40LDYuNCwwLDAsMSwyLC4zMWwtLjMyLDEuNjVhNC43Miw0LjcyLDAsMCwwLTEuMDktLjE0LDEsMSwwLDAsMC0uNzQuMjQsMS40LDEuNCwwLDAsMC0uMjIuOTN2LjYzaDEuNzd2MS44NmgtMS43N3Y3LjA4SDIwNXYtNy4wOGgtMS4zMVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTIwOS42OCwyMzguNzRhNC44Myw0LjgzLDAsMCwxLC41OC0yLjI4LDQsNCwwLDAsMSwxLjY1LTEuNjgsNC44NSw0Ljg1LDAsMCwxLDIuMzgtLjU5LDQuNDgsNC40OCwwLDAsMSwzLjMzLDEuMzIsNSw1LDAsMCwxLDAsNi43LDQuNDIsNC40MiwwLDAsMS0zLjMsMS4zNEE1LjE3LDUuMTcsMCwwLDEsMjEyLDI0M2EzLjc4LDMuNzgsMCwwLDEtMS43LTEuNjNBNS40Miw1LjQyLDAsMCwxLDIwOS42OCwyMzguNzRabTIuNDMuMTNhMywzLDAsMCwwLC42MywyLDIuMDYsMi4wNiwwLDAsMCwzLjExLDAsMywzLDAsMCwwLC42My0yLjA2LDMsMywwLDAsMC0uNjMtMiwyLjA2LDIuMDYsMCwwLDAtMy4xMSwwQTMsMywwLDAsMCwyMTIuMTEsMjM4Ljg3WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjIyLjYsMjQzLjM0aC0yLjM3VjIzNC40aDIuMnYxLjI3YTMuNzYsMy43NiwwLDAsMSwxLTEuMTksMS44OCwxLjg4LDAsMCwxLDEtLjI5LDMsMywwLDAsMSwxLjU2LjQ1bC0uNzQsMi4wN2EyLjA3LDIuMDcsMCwwLDAtMS4xMS0uMzksMS4zMiwxLjMyLDAsMCwwLS44NC4yNywxLjkxLDEuOTEsMCwwLDAtLjU1LDEsMTQuNDMsMTQuNDMsMCwwLDAtLjE5LDNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yMjYuODgsMjM0LjRoMi4xOHYxLjIyYTMuNTEsMy41MSwwLDAsMSwyLjc5LTEuNDMsMywzLDAsMCwxLDEuNDkuMzYsMi42OCwyLjY4LDAsMCwxLDEsMS4wNywzLjkzLDMuOTMsMCwwLDEsMS4yNy0xLjA3LDMuMDYsMy4wNiwwLDAsMSwxLjQ2LS4zNiwzLjE5LDMuMTksMCwwLDEsMS42Ni40MSwyLjM1LDIuMzUsMCwwLDEsMSwxLjE3LDQuOTEsNC45MSwwLDAsMSwuMjUsMS44NXY1LjcyaC0yLjM3di01LjExYTMuODcsMy44NywwLDAsMC0uMjQtMS43MiwxLjEyLDEuMTIsMCwwLDAtMS0uNSwxLjYyLDEuNjIsMCwwLDAtLjk0LjMsMS42OSwxLjY5LDAsMCwwLS42My44OSw2LjM0LDYuMzQsMCwwLDAtLjIsMS44NXY0LjI5aC0yLjM2di00LjlhNi40LDYuNCwwLDAsMC0uMTMtMS42OCwxLDEsMCwwLDAtLjM5LS41NywxLjI4LDEuMjgsMCwwLDAtLjcyLS4xOCwxLjY5LDEuNjksMCwwLDAtMSwuMjksMS42LDEuNiwwLDAsMC0uNjIuODUsNi4yMyw2LjIzLDAsMCwwLS4xOSwxLjg1djQuMzRoLTIuMzdaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yNDkuNTksMjQzLjM0VjIzMWg4LjQ3djIuMDloLTZWMjM2aDUuMTZ2Mi4wOWgtNS4xNnY1LjI0WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjU5Ljg5LDIzOC43NGE1LDUsMCwwLDEsLjU4LTIuMjgsNCw0LDAsMCwxLDEuNjUtMS42OCw0Ljg4LDQuODgsMCwwLDEsMi4zOC0uNTksNC40NSw0LjQ1LDAsMCwxLDMuMzMsMS4zMiw1LDUsMCwwLDEsMCw2LjcsNC40Niw0LjQ2LDAsMCwxLTMuMywxLjM0LDUuMjQsNS4yNCwwLDAsMS0yLjM1LS41NiwzLjgzLDMuODMsMCwwLDEtMS43LTEuNjNBNS41NCw1LjU0LDAsMCwxLDI1OS44OSwyMzguNzRabTIuNDMuMTNhMywzLDAsMCwwLC42MywyLDIsMiwwLDAsMCwxLjU2LjcxLDIsMiwwLDAsMCwxLjU1LS43MSwzLDMsMCwwLDAsLjYzLTIuMDYsMywzLDAsMCwwLS42My0yLDIsMiwwLDAsMC0xLjU1LS43MSwyLDIsMCwwLDAtMS41Ni43MUEzLDMsMCwwLDAsMjYyLjMyLDIzOC44N1oiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjxwYXRoIGNsYXNzPSJjbHMtNSIgZD0iTTI3Mi43LDI0My4zNGgtMi4zN1YyMzQuNGgyLjJ2MS4yN2EzLjg5LDMuODksMCwwLDEsMS0xLjE5LDEuODcsMS44NywwLDAsMSwxLS4yOSwzLDMsMCwwLDEsMS41Ni40NWwtLjczLDIuMDdhMi4wOCwyLjA4LDAsMCwwLTEuMTItLjM5LDEuMzIsMS4zMiwwLDAsMC0uODQuMjcsMS44NCwxLjg0LDAsMCwwLS41NCwxLDE0LjE5LDE0LjE5LDAsMCwwLS4yLDNaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yOTMuMzcsMjQzLjM0aC0yLjcxbC0xLjA4LTIuOGgtNC45NGwtMSwyLjhIMjgxTDI4NS43OSwyMzFoMi42M1ptLTQuNTktNC44OC0xLjctNC41OS0xLjY3LDQuNTlaIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgtMzguMjQgLTEwNC4zNSkiLz48cGF0aCBjbGFzcz0iY2xzLTUiIGQ9Ik0yOTQuMTMsMjQzLjM0VjIzMWgyLjM3djEyLjM1WiIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTM4LjI0IC0xMDQuMzUpIi8+PHBhdGggY2xhc3M9ImNscy01IiBkPSJNMjk4LjcxLDI0My4zNFYyMzFoMi4zN3YxMi4zNVoiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0zOC4yNCAtMTA0LjM1KSIvPjwvc3ZnPg==" alt="National Digital ID (NDID)" />
+        <div class="contact">
+          <b>IT Team – National Digital ID (NDID)</b><br />
+          Mobile: <a href="tel:+66624503092">+66 62 450 3092</a>, <a href="tel:+66624503101">+66 62 450 3101</a><br />
+          Email: <a href="mailto:it@ndid.co.th">it@ndid.co.th</a><span class="sep">|</span>Official Site: <a href="https://www.ndid.co.th" target="_blank" rel="noopener">www.ndid.co.th</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        const ALG = {
+          ECDSA_SHA_256: {
+            jwt: "ES256", ecSize: 32,
+            gen: { name: "ECDSA", namedCurve: "P-256" },
+            sign: { name: "ECDSA", hash: "SHA-256" }, hash: "SHA-256",
+          },
+          ECDSA_SHA_384: {
+            jwt: "ES384", ecSize: 48,
+            gen: { name: "ECDSA", namedCurve: "P-384" },
+            sign: { name: "ECDSA", hash: "SHA-384" }, hash: "SHA-384",
+          },
+          RSASSA_PKCS1_V1_5_SHA_256: {
+            jwt: "RS256",
+            gen: { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+            sign: { name: "RSASSA-PKCS1-v1_5" }, hash: "SHA-256",
+          },
+          RSASSA_PSS_SHA_256: {
+            jwt: "PS256",
+            gen: { name: "RSA-PSS", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+            sign: { name: "RSA-PSS", saltLength: 32 }, hash: "SHA-256",
+          },
+          Ed25519: {
+            jwt: "EdDSA",
+            gen: { name: "Ed25519" },
+            sign: { name: "Ed25519" }, hash: null,
+          },
+        };
+
+        const enc = new TextEncoder();
+        const dec = new TextDecoder();
+        const keys = {};
+        let last = null;
+
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+        function b64url(bytes) {
+          let bin = "";
+          bytes = new Uint8Array(bytes);
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        }
+        function b64urlToBytes(s) {
+          s = s.replace(/-/g, "+").replace(/_/g, "/");
+          while (s.length % 4) s += "=";
+          const bin = atob(s);
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        }
+        const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+        function pem(buf) {
+          const b = btoa(String.fromCharCode(...new Uint8Array(buf)));
+          return "-----BEGIN PUBLIC KEY-----\n" + b.match(/.{1,64}/g).join("\n") + "\n-----END PUBLIC KEY-----";
+        }
+
+        // r||s -> DER (to show what an HSM / Node crypto typically returns)
+        function p1363ToDer(sig, size) {
+          const intDer = (b) => {
+            let i = 0;
+            while (i < b.length - 1 && b[i] === 0) i++;
+            b = b.slice(i);
+            if (b[0] & 0x80) b = Uint8Array.from([0, ...b]);
+            return [0x02, b.length, ...b];
+          };
+          const r = intDer(sig.slice(0, size));
+          const s = intDer(sig.slice(size));
+          const body = [...r, ...s];
+          return Uint8Array.from([0x30, body.length, ...body]);
+        }
+        function derToP1363(der, size) {
+          let i = 2;
+          const read = () => {
+            if (der[i++] !== 0x02) throw new Error("bad DER");
+            const len = der[i++];
+            let v = der.slice(i, i + len);
+            i += len;
+            while (v.length > size && v[0] === 0) v = v.slice(1);
+            const out = new Uint8Array(size);
+            out.set(v, size - v.length);
+            return out;
+          };
+          const r = read();
+          const s = read();
+          const out = new Uint8Array(size * 2);
+          out.set(r, 0);
+          out.set(s, size);
+          return out;
+        }
+
+        async function getKey(algName) {
+          if (!keys[algName]) {
+            keys[algName] = await crypto.subtle.generateKey(ALG[algName].gen, true, ["sign", "verify"]);
+          }
+          return keys[algName];
+        }
+
+        function example() {
+          const now = Math.floor(Date.now() / 1000);
+          return JSON.stringify(
+            {
+              requester_node_id: "rp1",
+              as_node_id: "itmx_child_bank_a",
+              namespace: "citizen_id",
+              identifier: "1234567890123",
+              source_request_id_list: ["req-pre-xxxx", "req-cc-deposit-as1"],
+              token_objective: "เพื่อการพิจารณาให้สินเชื่อ",
+              usage_type: "one_time",
+              expiration_datetime: now + 86400,
+              validate_identifier: true,
+              validate_service_id: true,
+              validate_service_extension: true,
+              service_id_list: [
+                { service_id: "900.deposit_transactions_basic_001", service_version: "v1", service_extension: [] },
+              ],
+              sub_identity_list: [
+                {
+                  namespace: "account_id",
+                  identifier: "1234561234",
+                  visible_identifier: "1234561234",
+                  identifier_extension: '{"accountSubType":"CURRENT","institutionName":"Alpha Bank"}',
+                },
+              ],
+            },
+            null,
+            2
+          );
+        }
+
+        function checkRules(f, now) {
+          if (!f.requester_node_id || !f.as_node_id) return "requester_node_id and as_node_id are required";
+          if (f.expiration_datetime != null && f.expiration_datetime <= now)
+            return "TOKEN_EXPIRATION_TIME_MUST_BE_LATER_THAN_CURRENT_TIME";
+          if (f.issue_datetime != null && f.expiration_datetime != null && f.issue_datetime >= f.expiration_datetime)
+            return "TOKEN_EXPIRATION_TIME_MUST_BE_LATER_THAN_ISSUE_TIME";
+          if (f.usage_type === "continuous_no_expire") {
+            if (f.expiration_datetime != null) return "TOKEN_MUST_NOT_HAVE_EXPIRATION_TIME";
+          } else if (f.expiration_datetime == null) return "TOKEN_MUST_HAVE_EXPIRATION_TIME";
+          return null;
+        }
+
+        function stage(title, body, cls) {
+          return '<div class="stage"><div class="stage-title">' + title + '</div><div class="out ' + (cls || "") + '">' + body + "</div></div>";
+        }
+
+        // Verify the way the receiving AS node does: parseJWT + verifySignature + validateAuthorization (time/ids)
+        async function verifyLikeNdid(token, algName, version, publicKey) {
+          const a = ALG[algName];
+          const checks = [];
+          const parts = token.split(".");
+          if (parts.length !== 3) return [{ ok: false, t: "parseJWT: invalid token format" }];
+          let header, payload;
+          try {
+            header = JSON.parse(dec.decode(b64urlToBytes(parts[0])));
+            payload = JSON.parse(dec.decode(b64urlToBytes(parts[1])));
+            checks.push({ ok: true, t: "parseJWT: header and payload decode" });
+          } catch (e) {
+            return [{ ok: false, t: "parseJWT: payload is not valid JSON (" + e.message + ")" }];
+          }
+          checks.push({ ok: header.alg === a.jwt, t: "header.alg = " + header.alg + " (key → " + a.jwt + ")" });
+          checks.push({
+            ok: payload.as_node_signing_key_version === version,
+            t: "getNodeSigningPubKey(as_node_id, " + payload.as_node_signing_key_version + ") finds the key",
+          });
+          let sig = b64urlToBytes(parts[2]);
+          if (a.ecSize) {
+            if (sig.length !== a.ecSize * 2) {
+              checks.push({ ok: false, t: "Invalid signature length for " + a.jwt });
+              return checks;
+            }
+            // parseJWT converts r||s back to DER; WebCrypto verifies r||s directly, so no-op here
+          }
+          const valid = await crypto.subtle.verify(a.sign, publicKey, sig, enc.encode(parts[0] + "." + parts[1]));
+          checks.push({ ok: valid, t: valid ? "verifySignature over header.payload" : "verifySignature → INVALID_SIGNATURE" });
+          if (payload.usage_type === "continuous_no_expire") {
+            checks.push({ skip: true, t: "expiry not checked (continuous_no_expire)" });
+          } else {
+            const ok = Date.now() <= payload.expiration_datetime * 1000;
+            checks.push({ ok, t: ok ? "not expired (" + new Date(payload.expiration_datetime * 1000).toISOString() + ")" : "TOKEN_EXPIRED" });
+          }
+          checks.push({ skip: true, t: "requester_node_id / as_node_id / identifier / service checks run against the actual data request" });
+          return checks;
+        }
+
+        async function build() {
+          const out = $("result");
+          const algName = $("alg").value;
+          const a = ALG[algName];
+          const version = parseInt($("ver").value, 10) || 1;
+          let fields;
+          try {
+            fields = JSON.parse($("body").value);
+          } catch (e) {
+            out.innerHTML = '<div class="status bad">Token fields are not valid JSON: ' + esc(e.message) + "</div>";
+            return;
+          }
+          const now = Math.floor(Date.now() / 1000);
+          const err = checkRules(fields, now);
+          if (err) {
+            out.innerHTML = '<div class="status bad">Rejected before signing: <b>' + esc(err) + "</b></div>";
+            $("tamper").disabled = true;
+            return;
+          }
+
+          let keyPair;
+          try {
+            keyPair = await getKey(algName);
+          } catch (e) {
+            out.innerHTML = '<div class="status bad">This browser cannot generate a ' + esc(algName) + " key (" + esc(e.message) + "). Try another algorithm.</div>";
+            return;
+          }
+
+          delete fields.token_id;
+          delete fields.as_node_signing_key_version;
+          const payload = Object.assign({ token_id: crypto.randomUUID() }, fields, { as_node_signing_key_version: version });
+          if (fields.issue_datetime == null) payload.issue_datetime = now;
+          const header = { alg: a.jwt, typ: "JWT" };
+
+          const headerJson = JSON.stringify(header);
+          const payloadJson = JSON.stringify(payload);
+          const eh = b64url(enc.encode(headerJson));
+          const ep = b64url(enc.encode(payloadJson));
+          const signingInput = eh + "." + ep;
+          const digest = a.hash ? hex(await crypto.subtle.digest(a.hash, enc.encode(signingInput))) : null;
+
+          let rawSig = new Uint8Array(await crypto.subtle.sign(a.sign, keyPair.privateKey, enc.encode(signingInput)));
+          let hsmOut, jwtSig, sigNote;
+          if (a.ecSize) {
+            // WebCrypto already gives r||s; show the DER most HSMs return, then convert like createJWT
+            hsmOut = p1363ToDer(rawSig, a.ecSize);
+            jwtSig = derToP1363(hsmOut, a.ecSize);
+            sigNote = "HSM output (ASN.1 DER, " + hsmOut.length + " bytes) → converted to r‖s (" + jwtSig.length + " bytes)";
+          } else {
+            hsmOut = rawSig;
+            jwtSig = rawSig;
+            sigNote = "HSM output used as is (" + jwtSig.length + " bytes)";
+          }
+          const es = b64url(jwtSig);
+          const token = signingInput + "." + es;
+          const pub = pem(await crypto.subtle.exportKey("spki", keyPair.publicKey));
+
+          last = { token, algName, version, publicKey: keyPair.publicKey, eh, ep, es };
+          $("tamper").disabled = false;
+          await render(last, {
+            headerJson: JSON.stringify(header, null, 2),
+            payloadJson: JSON.stringify(payload, null, 2),
+            digest, hsmOut, sigNote, pub,
+          });
+        }
+
+        async function render(t, d) {
+          const checks = await verifyLikeNdid(t.token, t.algName, t.version, t.publicKey);
+          const allOk = checks.every((c) => c.ok || c.skip);
+          let html = "";
+          html += stage("Demo node key (stands in for the HSM key, version " + t.version + ")", esc(d.pub));
+          html += stage("① Header JSON", esc(d.headerJson), "h");
+          html += stage("② Payload JSON", esc(d.payloadJson), "p");
+          html += stage("③ Signing input = b64url(header) . b64url(payload)",
+            '<span class="t-h">' + esc(t.eh) + '</span><span class="t-dot">.</span><span class="t-p">' + esc(t.ep) + "</span>");
+          if (d.digest) html += stage("④ " + ALG[t.algName].sign.hash + "(signing input), for HSMs that sign a digest", d.digest);
+          else html += stage("④ Ed25519 signs the signing input directly (no pre-hash)", "—");
+          html += stage("⑤ " + esc(d.sigNote), hex(d.hsmOut), "s");
+          html += stage("⑥ Consent token",
+            '<span class="t-h">' + esc(t.eh) + '</span><span class="t-dot">.</span><span class="t-p">' + esc(t.ep) +
+              '</span><span class="t-dot">.</span><span class="t-s">' + esc(t.es) + "</span>");
+          html += '<div class="stage-title">⑦ Verified like the receiving AS node</div>';
+          html += '<div class="status ' + (allOk ? "ok" : "bad") + '">' + (allOk ? "Token accepted" : "Token rejected") + "</div>";
+          html += '<ul class="checks">' +
+            checks.map((c) => '<li class="' + (c.skip ? "skip" : c.ok ? "pass" : "fail") + '">' + esc(c.t) + "</li>").join("") +
+            "</ul>";
+          $("result").innerHTML = html;
+          last.details = d;
+        }
+
+        async function tamper() {
+          if (!last) return;
+          // change identifier in the payload but keep the old signature
+          const payload = JSON.parse(dec.decode(b64urlToBytes(last.ep)));
+          payload.identifier = (payload.identifier || "x") + "9";
+          const ep = b64url(enc.encode(JSON.stringify(payload)));
+          const t = Object.assign({}, last, { ep, token: last.eh + "." + ep + "." + last.es });
+          const d = Object.assign({}, last.details, {
+            payloadJson: JSON.stringify(payload, null, 2) + "\n\n// identifier changed after signing; signature not redone",
+          });
+          await render(t, d);
+          last.details = d;
+          $("tamper").disabled = true;
+        }
+
+        $("body").value = example();
+        $("build").addEventListener("click", () => build().catch((e) => ($("result").innerHTML = '<div class="status bad">' + esc(e.message) + "</div>")));
+        $("tamper").addEventListener("click", () => tamper());
+        $("reset").addEventListener("click", () => {
+          $("body").value = example();
+          $("result").innerHTML = '<p class="empty">Click “Build &amp; sign” to see each stage.</p>';
+          $("tamper").disabled = true;
+          last = null;
+        });
+      })();
+    </script>
+  </body>
+</html>
