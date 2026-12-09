@@ -245,6 +245,35 @@ function resolveTokenAccount(authorization: string): SubIdentity | undefined {
   return payload?.sub_identity_list?.[0];
 }
 
+/**
+ * Same-organization check for complete-consent's request_params.requester_node_id.
+ * Both nodes' node_name (a JSON-encoded string) must carry the same non-empty
+ * industry_code AND company_code, compared as exact strings. A failed lookup,
+ * unparsable node_name, or missing code counts as NOT the same organization.
+ */
+async function isSameOrganization(callerNodeId: string, targetNodeId: string): Promise<boolean> {
+  const orgCodes = async (nodeId: string) => {
+    const { node_name } = await API.getNodeInfo(nodeId);
+    const parsed = JSON.parse(node_name ?? '') as { industry_code?: unknown; company_code?: unknown };
+    const { industry_code, company_code } = parsed;
+    if (typeof industry_code !== 'string' || !industry_code) return undefined;
+    if (typeof company_code !== 'string' || !company_code) return undefined;
+    return { industry_code, company_code };
+  };
+  try {
+    const [caller, target] = await Promise.all([orgCodes(callerNodeId), orgCodes(targetNodeId)]);
+    return (
+      !!caller &&
+      !!target &&
+      caller.industry_code === target.industry_code &&
+      caller.company_code === target.company_code
+    );
+  } catch (error) {
+    console.warn(`Same-organization check failed for ${callerNodeId} / ${targetNodeId}:`, error);
+    return false;
+  }
+}
+
 function validateToken(authorization: string): { error_code: number; error_message: string } | null {
   // no_token_needed — skip token validation entirely
   if (authorization === 'no_token_needed') return null;
@@ -514,9 +543,18 @@ async function handleYourDataRequest(data: YourDataAsDataRequestCallback): Promi
       const { source_request_id_list: preConsentRequestIds = [] } = preConsentPayload ?? {};
 
       const originalAccountCount = sub_identity_list.length;
+      let requestedNodeId: string | undefined;
       try {
-        const selected: Array<{ namespace: string; identifier: string; visible_identifier: string }> =
-          JSON.parse(data.request_params || '[]');
+        // Per YourData_Schema_Common v1.0.2, request_params is an object:
+        // { sub_identity_list: [...selected accounts], requester_node_id? }.
+        const parsedParams = JSON.parse(data.request_params || '{}') as {
+          sub_identity_list?: Array<{ namespace: string; identifier: string; visible_identifier: string }>;
+          requester_node_id?: string;
+        };
+        if (typeof parsedParams.requester_node_id === 'string' && parsedParams.requester_node_id) {
+          requestedNodeId = parsedParams.requester_node_id;
+        }
+        const selected = parsedParams.sub_identity_list;
         if (Array.isArray(selected) && selected.length > 0 && sub_identity_list?.length) {
           const selectedIds = new Set(selected.map(a => a.identifier));
           sub_identity_list = sub_identity_list.filter(a => selectedIds.has(a.identifier));
@@ -525,6 +563,22 @@ async function handleYourDataRequest(data: YourDataAsDataRequestCallback): Promi
           );
         }
       } catch { /* malformed request_params — use full list */ }
+
+      // Tokens go to the caller by default. If request_params names another
+      // node, it must be in the caller's organization (same industry_code +
+      // company_code), otherwise reject with 40400.
+      let tokenRequesterNodeId = data.requester_node_id;
+      if (requestedNodeId && requestedNodeId !== data.requester_node_id) {
+        if (!(await isSameOrganization(data.requester_node_id, requestedNodeId))) {
+          await API.sendYourDataError({
+            request_id,
+            error_code: 40400,
+            error_message: `requester_node_id "${requestedNodeId}" is not in the same organization as "${data.requester_node_id}"`,
+          });
+          return;
+        }
+        tokenRequesterNodeId = requestedNodeId;
+      }
 
       const service_id_list =
         data_service_list && data_service_list.length > 0
@@ -562,7 +616,7 @@ async function handleYourDataRequest(data: YourDataAsDataRequestCallback): Promi
             : realAccountNumber;
           return serviceGroups.map((svcList) =>
             API.createYourDataToken({
-              requester_node_id: data.requester_node_id,
+              requester_node_id: tokenRequesterNodeId,
               as_node_id: data.node_id,
               namespace: data.namespace,
               identifier: data.identifier,

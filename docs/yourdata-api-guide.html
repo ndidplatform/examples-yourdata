@@ -1168,7 +1168,7 @@
       <div>
         <h1>YourData API — Interactive Flow Guide</h1>
         <div style="font-size: 0.7rem; opacity: 0.7; margin-top: 2px">
-          NDID Platform · Centralized Data Exchange Mechanism · v1.4.3
+          NDID Platform · Centralized Data Exchange Mechanism · v1.4.5
         </div>
       </div>
       <div class="badge">DC / RP Developer Guide</div>
@@ -1254,6 +1254,31 @@
           <div class="fg" id="expiration-fg" style="display: none">
             <label>Expiration Datetime (continuous_with_expire only)</label>
             <input type="datetime-local" id="expiration-dt" />
+          </div>
+
+          <div class="fg">
+            <label>Node Flow</label>
+            <div class="cbox" id="node-mode">
+              <label
+                ><input
+                  type="radio"
+                  name="node-mode"
+                  value="original"
+                  checked
+                  onchange="applyAndRender()"
+                />
+                Original flow (rp1, &lt;as&gt;)</label
+              >
+              <label
+                ><input
+                  type="radio"
+                  name="node-mode"
+                  value="multi"
+                  onchange="applyAndRender()"
+                />
+                Multiple nodes (rp1-data, &lt;as&gt;-data)</label
+              >
+            </div>
           </div>
 
           <div class="fg">
@@ -2211,7 +2236,32 @@
         tokenObjective: "เพื่อการพิจารณาให้สินเชื่อ",
         // Unix seconds -- only meaningful/sent when ct === 'continuous_with_expire'
         expirationDatetime: null,
+        // Node Flow option -- changes only the example node IDs, never the logic.
+        // "original": requester_node_id = rp1 (the caller), token as_node_id = <asId>.
+        // "multi": requester_node_id = rp1-data, token as_node_id = <asId>-data.
+        nodeMode: "original",
       };
+
+      function isMultiNode() {
+        return cfg.nodeMode === "multi";
+      }
+      // RP node the consent_token is issued to, and that sends request data calls.
+      function dataRpNode() {
+        return isMultiNode() ? "rp1-data" : "rp1";
+      }
+      // AS node written in the consent_token, which receives request data calls.
+      function dataAsNode(asId) {
+        return isMultiNode() ? asId + "-data" : asId;
+      }
+      function dataRpCallbackHost() {
+        return isMultiNode() ? "rp1-data-cb" : "rp-cb";
+      }
+      // Complete-consent request_params (YourData_Schema_Common v1.0.2).
+      // Both options send requester_node_id; only the example value differs
+      // (rp1 = the caller itself, rp1-data = another node of the same organization).
+      function completeConsentParams(accs) {
+        return { sub_identity_list: accs, requester_node_id: dataRpNode() };
+      }
 
       // Per-dataset AS list: { deposit:['as1','as2'], cardpayment:['as1'], ... }
       var dsAsList = {
@@ -3019,6 +3069,12 @@
         // "Response Schema for pre_consent" reference. identifier_extension
         // per YourDataAccountItem_EMoney: institutionName, accountStatus,
         // accountName -- no accountSubType (that's Deposit-only).
+        // A card-based e-money product (e.g. a prepaid travel card issued as a
+        // physical/virtual card) is still keyed under namespace "e_wallet_id"
+        // per the EMoney spec -- only visible_identifier looks like a card
+        // number (masked the same BIN+last4 way as Card Payment) instead of a
+        // masked mobile number, because that's how the card is printed/shown
+        // to the user.
         emoney: {
           as1: [
             {
@@ -3028,6 +3084,14 @@
               identifier_extension:
                 '{"institutionName":"Alpha Wallet","accountStatus":"ACTIVE","accountName":"Mr. Somchai Jaidee"}',
               label: "Prepaid Wallet",
+            },
+            {
+              namespace: "e_wallet_id",
+              identifier: "9c3f81ab276de450",
+              visible_identifier: "556677XXXXXX8899",
+              identifier_extension:
+                '{"institutionName":"Alpha Wallet","accountStatus":"ACTIVE","accountName":"Mr. Somchai Jaidee"}',
+              label: "Travel Card",
             },
           ],
           as2: [
@@ -3141,6 +3205,10 @@
         });
         cfg.idp = document.getElementById("idp-sel").value;
         cfg.ct = document.getElementById("ct-sel").value;
+        var nodeModeEl = document.querySelector(
+          'input[name="node-mode"]:checked',
+        );
+        cfg.nodeMode = nodeModeEl ? nodeModeEl.value : "original";
         cfg.cid =
           document.getElementById("cid").value.trim() || "1234567890123";
         cfg.tokenObjective =
@@ -4014,7 +4082,10 @@
           callback_url: "http://rp-cb:6001/yourdata/rp/request_status_update",
           namespace: "citizen_id",
           identifier: cfg.cid,
-          request_params: JSON.stringify(selAccountsPayload),
+          // YourData_Schema_Common v1.0.2: request_params is an object
+          // { sub_identity_list, requester_node_id? } -- no longer a bare array.
+          // requester_node_id is optional -- only sent in the multiple-node flow.
+          request_params: JSON.stringify(completeConsentParams(selAccountsPayload)),
           authorization: asTokenSpend,
           request_timeout: 180,
         };
@@ -4029,7 +4100,7 @@
           requester_node_id: "rp1",
           namespace: "citizen_id",
           identifier: cfg.cid,
-          request_params: JSON.stringify(selAccountsPayload),
+          request_params: JSON.stringify(completeConsentParams(selAccountsPayload)),
           authorization: asTokenSpend,
           request_time: 1750000000000,
           request_timeout: 180,
@@ -4066,8 +4137,8 @@
             var realVisibleId =
               REAL_ACCOUNT_ID[tc.acc.identifier] || tc.acc.visible_identifier;
             var tokenReq = {
-              requester_node_id: "rp1",
-              as_node_id: asId,
+              requester_node_id: dataRpNode(),
+              as_node_id: dataAsNode(asId),
               namespace: "citizen_id",
               identifier: cfg.cid,
               source_request_id_list: ["req-pre-xxxx", reqId],
@@ -4175,6 +4246,96 @@
           data: JSON.stringify(consentTokenJwts),
         };
 
+        // ── AS validation (complete-consent) ─────────────────────────────────────
+        // What the AS checks in its own application before creating tokens.
+        // Same logic for both Node Flow options -- only the example data differs.
+        function mockNodeInfo(running) {
+          return {
+            node_name: JSON.stringify({
+              industry_code: "001",
+              company_code: "002",
+              marketing_name_th: "ธนาคารกรุงเทพ",
+              marketing_name_en: "Bangkok Bank",
+              proxy_or_subsidiary_name_th: "",
+              proxy_or_subsidiary_name_en: "",
+              role: "RP",
+              running: running,
+            }),
+            role: "RP",
+            active: true,
+          };
+        }
+        var ccCaller = "rp1"; // callback's requester_node_id
+        var ccTarget = dataRpNode(); // request_params.requester_node_id
+        var ccAsNode = dataAsNode(asId);
+        var asValidateHtml =
+          lbl("AS validation before creating consent_tokens") +
+          note(
+            "<b>1. Parse request_params as an object</b> (YourData_Schema_Common v1.0.2). Take the selected accounts from <code>sub_identity_list</code> (" +
+              accsForToken.length +
+              " here; more than 5 gets error 40400).",
+          ) +
+          note(
+            "<b>2. Check requester_node_id (if provided).</b> Caller = <code>" +
+              esc(ccCaller) +
+              "</code> (the callback's requester_node_id). request_params has <code>\"requester_node_id\": \"" +
+              esc(ccTarget) +
+              "\"</code>.<br>" +
+              "&bull; Not provided &rarr; skip, issue the tokens to the caller.<br>" +
+              "&bull; Equal to the caller &rarr; skip the lookup, issue the tokens to the caller (a node always matches itself).<br>" +
+              "&bull; Different from the caller &rarr; look up both nodes and compare their <code>node_name</code>.",
+          ) +
+          (ccTarget === ccCaller
+            ? note(
+                "Here <code>" +
+                  esc(ccTarget) +
+                  "</code> = <code>" +
+                  esc(ccCaller) +
+                  "</code> &rarr; skip the lookup and create every token with <code>\"requester_node_id\": \"" +
+                  esc(ccCaller) +
+                  "\"</code>. Switch Node Flow to <b>Multiple nodes</b> to see the lookup.",
+              )
+            : note(
+                "Here <code>" +
+                  esc(ccTarget) +
+                  "</code> &ne; <code>" +
+                  esc(ccCaller) +
+                  "</code> &rarr; look up both nodes:",
+              ) +
+              lbl("GET /v7/utility/nodes/" + esc(ccCaller) + " (caller)") +
+              cjb(mockNodeInfo("1"), "Node info: " + ccCaller) +
+              lbl("GET /v7/utility/nodes/" + esc(ccTarget) + " (requested node)") +
+              cjb(mockNodeInfo("2"), "Node info: " + ccTarget) +
+              note(
+                "<code>node_name</code> is a JSON string -- parse it, then compare:" +
+                  '<table class="tbl"><thead><tr><th>node_name field</th><th>' +
+                  esc(ccCaller) +
+                  "</th><th>" +
+                  esc(ccTarget) +
+                  "</th><th>Match</th></tr></thead><tbody>" +
+                  "<tr><td><code>industry_code</code></td><td>001</td><td>001</td><td>&#10003;</td></tr>" +
+                  "<tr><td><code>company_code</code></td><td>002</td><td>002</td><td>&#10003;</td></tr>" +
+                  "</tbody></table>" +
+                  "Both match, so the nodes are the same organization &rarr; create every token with <code>\"requester_node_id\": \"" +
+                  esc(ccTarget) +
+                  "\"</code>. Other node_name fields (marketing_name_*, proxy_or_subsidiary_name_*, role, running) are not compared. The spec does not define what to do if the codes don't match.",
+              )) +
+          note(
+            "<b>3. Choose as_node_id.</b> Put the AS node that will receive the request data calls. Here that is <code>" +
+              esc(ccAsNode) +
+              "</code>" +
+              (ccAsNode === asId
+                ? " (this same node)"
+                : " (another node of this bank)") +
+              ", so every token gets <code>\"as_node_id\": \"" +
+              esc(ccAsNode) +
+              "\"</code>. The RP must send its request data calls there.",
+          ) +
+          note(
+            "<b>&#9888; If as_node_id is another node, create and sign the token manually.</b> <code>POST /v7/yourdata/utility/token</code> always signs with the <b>calling node's</b> signing key and writes that key's version into <code>as_node_signing_key_version</code>. The node in <code>as_node_id</code> verifies the token with <b>its own</b> key at that version, so a token created through the API for another node fails with <code>INVALID_SIGNATURE</code> (key version mismatch between the 2 nodes). Build the token yourself and sign it with the other node's signing key, using that node's key version. " +
+              '<a href="yourdata-as-manual-consent-token.html" target="_blank">Manual Consent Token Signing</a> shows how: either build it from scratch, or create it with /utility/token on this node and re-sign it with the other node\'s key.',
+          );
+
         // ── Mini swimlane (4 rows) ────────────────────────────────────────────────
         // Row 1: RP -> NDID (request)
         // Row 2: AS callback + token creates
@@ -4205,6 +4366,16 @@
                 html:
                   cjb(ydReq, "Request body") +
                   note(
+                    "<b>request_params is a JSON-stringified object</b> (YourData_Schema_Common v1.0.2 -- it used to be a bare array): <code>{\"sub_identity_list\": [...], \"requester_node_id\": \"...\"}</code>.<br>" +
+                      "&bull; <code>sub_identity_list</code> (required) -- the selected accounts, copied exactly from the pre-consent sub_identity_list.<br>" +
+                      "&bull; <code>requester_node_id</code> (optional) -- another RP node <b>in your own organization</b> that should receive the consent tokens, for when that node will make the request data calls. The AS validates it (see the AS side of this step) and only then creates the tokens with that requester_node_id. The tokens still come back to this calling node, which must hand them to the other node. Request data calls must then be sent from that node, or the platform rejects the token. If it is left out, the tokens are issued to this node. This demo sends <code>" +
+                      esc(dataRpNode()) +
+                      "</code> (switch Node Flow in the config panel to change the example node).<br><br>" +
+                      "<b>Example</b> -- rp1 sends complete-consent, tokens go to rp1-data:<br>" +
+                      "<code>request_params: \"{\\\"sub_identity_list\\\":[{...}],\\\"requester_node_id\\\":\\\"rp1-data\\\"}\"</code><br>" +
+                      "&rarr; the AS creates each consent_token with <code>\"requester_node_id\": \"rp1-data\"</code> (everything else unchanged), and rp1-data sends the request data calls.",
+                  ) +
+                  note(
                     "Max 5 accounts per dataset per complete-consent call -- more than 5 selected accounts gets error 40400 (Invalid data) from the AS.",
                   ),
               },
@@ -4219,7 +4390,7 @@
                 to: esc(asName),
                 badge: "Callback yourdata.data_request",
                 label:
-                  "Validate as_token — create " +
+                  "Validate as_token + requester_node_id — create " +
                   totalTokens +
                   " consent_token" +
                   (totalTokens > 1 ? "s" : ""),
@@ -4228,6 +4399,7 @@
                   note(
                     "SLA: the AS must respond (create the consent_token(s) and send them back) within 150 seconds of receiving this callback.",
                   ) +
+                  asValidateHtml +
                   tokenBlocksHtml,
               },
             },
@@ -4535,7 +4707,7 @@
           institutionName: "ABCB",
           accountId: "1234561234",
           ownerType: "INDIVIDUAL",
-          accountType: "DEPOSIT",
+          productAccountType: "DEPOSIT",
           accountSubType: "SAVINGS",
           accountStatus: "ACTIVE",
           accountName: "Mr. Somchai Jaidee",
@@ -4553,7 +4725,7 @@
           statementDescription: "Monthly savings account statement",
           startDateTime: "2026-06-01T00:00:00+07:00",
           endDateTime: "2026-06-30T23:59:59+07:00",
-          numberofTotalItems: 1,
+          numberOfTotalItems: 1,
           statementEntries: [entry],
         };
       }
@@ -4633,7 +4805,6 @@
           ownerType: "INDIVIDUAL",
           accountStatus: "ACTIVE",
           accountName: "Mr. Somchai Jaidee",
-          accountOwner: "SINGLE",
           openingDate: "2023-01-01T00:00:00+07:00",
           balanceInfo: [
             {
@@ -4643,7 +4814,7 @@
           ],
           startDateTime: "2026-06-01T00:00:00+07:00",
           endDateTime: "2026-06-30T23:59:59+07:00",
-          numberofTotalItems: 1,
+          numberOfTotalItems: 1,
           statementEntries: [entry],
         };
       }
@@ -4653,7 +4824,7 @@
             institutionName: "ABCB",
             accountId: "1234561234",
             ownerType: "INDIVIDUAL",
-            accountType: "DEPOSIT",
+            productAccountType: "DEPOSIT",
             accountSubType: "SAVINGS",
             accountStatus: "ACTIVE",
             accountName: "Mr. Somchai Jaidee",
@@ -4865,8 +5036,8 @@
                 creditLimitEndOfMonth: 100000,
                 increaseCreditLimitInMonth: 0,
                 decreaseCreditLimitInMonth: 0,
-                maxOSinMonth: 75200,
-                minOSinMonth: 72000,
+                maxOsInMonth: 75200,
+                minOsInMonth: 72000,
                 interestRate: 6.5,
                 interestAmount: 390,
                 dueInstallment: 10,
@@ -4976,8 +5147,8 @@
         var realVisibleId4 =
           REAL_ACCOUNT_ID[firstAcc.identifier] || firstAcc.visible_identifier;
         var tokenReqSpend4 = {
-          requester_node_id: "rp1",
-          as_node_id: firstAs,
+          requester_node_id: dataRpNode(),
+          as_node_id: dataAsNode(firstAs),
           namespace: "citizen_id",
           identifier: cfg.cid,
           source_request_id_list: [
@@ -5052,9 +5223,10 @@
         var ydReq = {
           service_id: svcId,
           service_version: "v1",
-          as_node_id: firstAs,
+          as_node_id: dataAsNode(firstAs),
           reference_id: "data-request-1750000000002",
-          callback_url: "http://rp-cb:6001/yourdata/rp/request_status_update",
+          callback_url:
+            "http://" + dataRpCallbackHost() + ":6001/yourdata/rp/request_status_update",
           namespace: "citizen_id",
           identifier: cfg.cid,
           request_params: JSON.stringify(reqParams),
@@ -5064,13 +5236,13 @@
         };
 
         var asCb = {
-          node_id: firstAs,
+          node_id: dataAsNode(firstAs),
           type: "yourdata.data_request",
           request_id: "req-data-xxxx",
           service_id: svcId,
           service_version: "v1",
           service_extension: [],
-          requester_node_id: "rp1",
+          requester_node_id: dataRpNode(),
           namespace: "citizen_id",
           identifier: cfg.cid,
           request_params: JSON.stringify(reqParams),
@@ -5086,17 +5258,17 @@
           data: JSON.stringify(mockData),
         };
         var ydStatusCb = {
-          node_id: "rp1",
+          node_id: dataRpNode(),
           type: "yourdata.request_status",
-          requester_node_id: "rp1",
-          as_node_id: firstAs,
+          requester_node_id: dataRpNode(),
+          as_node_id: dataAsNode(firstAs),
           request_id: "req-data-xxxx",
           request_timeout: 900,
           status: "completed",
           timed_out: false,
         };
         var rpResult = {
-          source_node_id: firstAs,
+          source_node_id: dataAsNode(firstAs),
           service_id: svcId,
           source_signature: "<base64-signature>",
           signature_signing_algorithm: "RSASSA_PKCS1_V1_5_SHA_256",
@@ -5123,7 +5295,25 @@
                   esc(firstAcc ? firstAcc.visible_identifier : "") +
                   ", svc: " +
                   esc(svcId),
-                html: cjb(ydReq, "YourData API Request"),
+                html:
+                  cjb(ydReq, "YourData API Request") +
+                  note(
+                    "<b>as_node_id must be the as_node_id written inside the consent_token</b>, not the AS node you sent the complete-consent request to. Some AS organizations receive data requests on a different node than the one that handled pre-consent / complete-consent. The platform rejects the request if the token's as_node_id doesn't match the node it is sent to. Decode each consent_token when you receive it, store its as_node_id with the token, and send request data calls there. " +
+                      "In this demo the token says <code>\"requester_node_id\": \"" +
+                      esc(dataRpNode()) +
+                      "\"</code> and <code>\"as_node_id\": \"" +
+                      esc(dataAsNode(firstAs)) +
+                      "\"</code>, so the request is sent from <code>" +
+                      esc(dataRpNode()) +
+                      "</code> to <code>" +
+                      esc(dataAsNode(firstAs)) +
+                      "</code>." +
+                      "<br><br>" +
+                      "<b>Example</b> -- the bank runs complete-consent on <code>as1</code> but creates the token with <code>\"as_node_id\": \"as1-data\"</code>:<br>" +
+                      "&bull; Token: <code>{ \"requester_node_id\": \"rp1\", \"as_node_id\": \"as1-data\", ... }</code><br>" +
+                      "&bull; Request data: <code>{ \"as_node_id\": \"as1-data\", \"authorization\": \"&lt;that consent_token&gt;\", ... }</code>. Sending it to <code>as1</code> is rejected.<br>" +
+                      "Likewise, if the token has <code>\"requester_node_id\": \"rp1-data\"</code>, the request data call must come from <code>rp1-data</code>.",
+                  ),
               },
             },
           },
@@ -5197,10 +5387,10 @@
                 html:
                   cjb(
                     {
-                      node_id: "rp1",
+                      node_id: dataRpNode(),
                       type: "yourdata.request_status",
-                      requester_node_id: "rp1",
-                      as_node_id: firstAs,
+                      requester_node_id: dataRpNode(),
+                      as_node_id: dataAsNode(firstAs),
                       request_id: "req-data-xxxx",
                       request_timeout: 900,
                       status: "data_decryption_key_requested",
@@ -5213,7 +5403,9 @@
                       request_id: "req-data-xxxx",
                       reference_id: "retry-xxx",
                       callback_url:
-                        "http://rp-cb:6001/yourdata/rp/data_decryption_key_retry_request_status_update",
+                        "http://" +
+                        dataRpCallbackHost() +
+                        ":6001/yourdata/rp/data_decryption_key_retry_request_status_update",
                       request_timeout: 900,
                     },
                     "Retry Request Body",
@@ -5223,10 +5415,10 @@
                   ) +
                   cjb(
                     {
-                      node_id: "rp1",
+                      node_id: dataRpNode(),
                       type: "yourdata.data_decryption_key_retry_request_status",
-                      requester_node_id: "rp1",
-                      as_node_id: firstAs,
+                      requester_node_id: dataRpNode(),
+                      as_node_id: dataAsNode(firstAs),
                       request_id: "req-data-xxxx",
                       request_timeout: 900,
                       status: "completed",
@@ -5897,7 +6089,7 @@
             "<b>Token Creation -- Field-by-Field Guideline</b> (<code>POST /v7/yourdata/utility/token</code> creates both the pre-consent <code>as_token</code> and the complete-consent <code>consent_token</code> -- same endpoint, different field values. <code>token_id</code>, <code>as_node_signing_key_version</code>, and <code>issue_datetime</code> are always server-generated.)",
           ) +
           '<table class="tbl"><thead><tr><th>Field</th><th>as_token (Pre-Consent)</th><th>consent_token (Complete-Consent)</th></tr></thead><tbody>' +
-          "<tr><td><code>requester_node_id</code></td><td>RP's node ID</td><td>Same</td></tr>" +
+          "<tr><td><code>requester_node_id</code></td><td>RP's node ID</td><td>Same by default. If the RP set <code>requester_node_id</code> in the complete-consent request_params and that node is in the same organization (same <code>industry_code</code> + <code>company_code</code> in <code>node_name</code> from <code>GET /v7/utility/nodes/&lt;node_id&gt;</code>), use <b>that</b> node ID instead</td></tr>" +
           "<tr><td><code>as_node_id</code></td><td>This AS's own node ID</td><td>Same</td></tr>" +
           "<tr><td><code>namespace</code> / <code>identifier</code></td><td>citizen_id / citizen ID</td><td>Same</td></tr>" +
           "<tr><td><code>token_objective</code></td><td>Omitted -- carried instead inside the embedded intent</td><td>The RP-supplied objective string, reconstructed from the as_token's embedded intent</td></tr>" +
